@@ -20,6 +20,8 @@ public partial class App : Application
     private ReShadeManager? _reshade;
     private DldsrSession? _dldsr;
     private MainWindow? _settingsWindow;
+    private int _launchesInFlight;
+    private DateTimeOffset _lastLaunchUtc = DateTimeOffset.MinValue;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -32,6 +34,10 @@ public partial class App : Application
             Shutdown(OverlayController.RunOverlayProcess(e.Args, overlayEnv));
             return;
         }
+
+        // Fechar a janela não encerra o app enquanto o Roblox estiver aberto: o Rich Presence do Discord e a
+        // volta da resolução (DLDSR) continuam em segundo plano e o processo sai sozinho quando o Roblox fecha.
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
         // Destaque Fluent (WPF-UI) na cor da edição: toggles ligados, foco e seleção.
         Wpf.Ui.Appearance.ApplicationAccentColorManager.Apply(
@@ -69,20 +75,36 @@ public partial class App : Application
         var dldsr = _dldsr;
         dldsr.RecoverIfNeeded(RobloxActivityWatcher.IsPlayerRunning());
         monitor.SessionUpdated += _ => dldsr.OnRobloxState(monitor.IsRobloxRunning);
+        monitor.SessionUpdated += _ => Dispatcher.InvokeAsync(ExitIfIdle);
         monitor.Start();
 
         var overlay = new OverlayController(reshade);
         var prep = new FreeStyleLaunchPrep(env, config, reshade, dldsr, overlay);
 
-        Task LaunchAsync(string? uri, IProgress<(string Status, double Progress)> progress) =>
-            RobloxBootstrapperRunner.LaunchAsync(env, policy, config, uri, progress, preLaunchHook: prep.PrepareAsync);
+        async Task LaunchAsync(string? uri, IProgress<(string Status, double Progress)> progress)
+        {
+            Interlocked.Increment(ref _launchesInFlight);
+            try
+            {
+                await RobloxBootstrapperRunner.LaunchAsync(env, policy, config, uri, progress, preLaunchHook: prep.PrepareAsync);
+            }
+            finally
+            {
+                _lastLaunchUtc = DateTimeOffset.UtcNow;
+                Interlocked.Decrement(ref _launchesInFlight);
+            }
+        }
 
         void OpenSettings(string? page)
         {
             if (_settingsWindow is null)
             {
                 _settingsWindow = new MainWindow(env, policy, config, reshade, monitor, prep, dldsr, overlay);
-                _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+                _settingsWindow.Closed += (_, _) =>
+                {
+                    _settingsWindow = null;
+                    Dispatcher.InvokeAsync(ExitIfIdle);
+                };
                 _settingsWindow.Show();
             }
 
@@ -110,7 +132,33 @@ public partial class App : Application
             AutoLaunch = robloxUri is not null || LaunchArguments.HasFlag(e.Args, "--play"),
             AutoLaunchUri = robloxUri
         });
+        launcher.Closed += (_, _) => Dispatcher.InvokeAsync(ExitIfIdle);
         launcher.Show();
+    }
+
+    /// <summary>
+    /// Encerra quando não há janela aberta e o Roblox não está rodando. Logo depois de um launch espera até 2 min
+    /// o Roblox aparecer (download/instalação), para não sair antes dele abrir.
+    /// </summary>
+    private void ExitIfIdle()
+    {
+        if (_monitor is null || Windows.Cast<Window>().Any(w => w.IsVisible))
+        {
+            return;
+        }
+
+        if (_monitor.IsRobloxRunning)
+        {
+            _lastLaunchUtc = DateTimeOffset.MinValue; // o Roblox já abriu: quando ele fechar, sai na hora
+            return;
+        }
+
+        if (Volatile.Read(ref _launchesInFlight) > 0 || DateTimeOffset.UtcNow - _lastLaunchUtc < TimeSpan.FromMinutes(2))
+        {
+            return;
+        }
+
+        Shutdown();
     }
 
     protected override void OnExit(ExitEventArgs e)
