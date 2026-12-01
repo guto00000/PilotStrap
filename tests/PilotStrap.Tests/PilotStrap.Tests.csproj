@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <Target Name="VSTest">
+    <CallTarget Condition="'$(VSTestNoBuild)' != 'true'" Targets="Build" />
+    <Message Importance="High" Text="Executando suíte de auditoria PilotStrap.Tests..." />
+    <Exec Command="&quot;$(TargetDir)$(AssemblyName).exe&quot;" />
+  </Target>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\PilotStrap.Core\PilotStrap.Core.csproj" />
+    <ProjectReference Include="..\..\src\PilotStrap.Leagues\PilotStrap.Leagues.csproj" />
+    <ProjectReference Include="..\..\src\PilotStrap.FreeStyle\PilotStrap.FreeStyle.csproj" />
+  </ItemGroup>
+</Project>

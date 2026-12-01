@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>PilotStrap-Leagues</AssemblyName>
+    <ApplicationIcon>Assets\leagues.ico</ApplicationIcon>
+    <Company>Mango Inc / Pilot Store</Company>
+    <Product>PilotStrap Leagues (PC Check Edition)</Product>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets\leagues.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\PilotStrap.Core\PilotStrap.Core.csproj" />
+  </ItemGroup>
+</Project>

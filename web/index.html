@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PilotStrap FastFlags — Mango Inc / Pilot Store</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-dot"></div>
+      <div>
+        <h1>PilotStrap FastFlags</h1>
+        <p>Mango Inc / Pilot Store • Catálogo Legal &amp; Gerador de ClientAppSettings.json</p>
+      </div>
+    </div>
+    <div class="mode-switch" role="group" aria-label="Modo de validação">
+      <button id="btnModeLeagues" class="mode-btn active" type="button">Modo Leagues (&lt;= 240 FPS)</button>
+      <button id="btnModeFreeStyle" class="mode-btn" type="button">Modo FreeStyle (300+ FPS)</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="controls-bar">
+      <div class="presets">
+        <span class="label">Presets Oficiais:</span>
+        <button class="preset-btn" data-preset="Performance" type="button">Performance (Competitivo)</button>
+        <button class="preset-btn" data-preset="Cinema1" type="button">Cinema 1 (Leve)</button>
+        <button class="preset-btn" data-preset="Cinema2" type="button">Cinema 2 (Ultra)</button>
+      </div>
+      <div class="filters">
+        <input id="searchInput" type="search" placeholder="Buscar FastFlag..." />
+        <select id="categoryFilter">
+          <option value="all">Todas as Categorias</option>
+          <option value="PerformanceFps">Performance / FPS</option>
+          <option value="GraphicsCinema">Gráficos / Cinema</option>
+          <option value="NetworkStability">Rede / Estabilidade</option>
+          <option value="Interface">Interface</option>
+        </select>
+      </div>
+    </section>
+
+    <div class="layout">
+      <section class="catalog" id="flagCatalog" aria-live="polite"></section>
+
+      <aside class="sidebar">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>ClientAppSettings.json</h2>
+            <span id="editionBadge" class="badge badge-leagues">LEAGUES AUDITADO</span>
+          </div>
+          <pre id="jsonOutput" class="json-preview"></pre>
+          <div class="panel-actions">
+            <button id="copyJsonBtn" class="btn-primary" type="button">Copiar ClientAppSettings.json</button>
+            <button id="downloadJsonBtn" class="btn-secondary" type="button">Baixar .json</button>
+          </div>
+          <p id="copyFeedback" class="feedback"></p>
+        </div>
+
+        <div class="panel">
+          <h2>Validador PC Check (Leagues)</h2>
+          <p class="muted">Cole um ClientAppSettings.json para verificar violações à blacklist do PilotStrap.Leagues.</p>
+          <textarea id="auditInput" rows="5" placeholder='{"DFIntTaskSchedulerTargetFps": "360"}'></textarea>
+          <button id="runAuditBtn" class="btn-secondary full" type="button">Auditar JSON</button>
+          <div id="auditResult" class="audit-result"></div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

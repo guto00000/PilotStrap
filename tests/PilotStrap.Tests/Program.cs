@@ -1,0 +1,141 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using PilotStrap.Core.Configuration;
+using PilotStrap.Core.Models;
+using PilotStrap.Core.Telemetry;
+using PilotStrap.FreeStyle.Policy;
+using PilotStrap.Leagues.Security;
+
+static void Assert(bool condition, string message)
+{
+    if (!condition)
+    {
+        throw new InvalidOperationException($"FALHA DE ASSERÇÃO: {message}");
+    }
+}
+
+var tempBase = Path.Combine(Path.GetTempPath(), "PilotStrapTests_" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(tempBase);
+
+try
+{
+    var leaguesPolicy = new LeaguesHardcodedPolicy();
+    var freeStylePolicy = new FreeStyleEditionPolicy();
+
+    var leaguesEnv = new IsolatedEnvironment(leaguesPolicy.IsolatedFolderName, tempBase);
+    var freeEnv = new IsolatedEnvironment(freeStylePolicy.IsolatedFolderName, tempBase);
+
+    // 1. Isolamento de diretórios
+    Assert(!string.Equals(leaguesEnv.RootDirectory, freeEnv.RootDirectory, StringComparison.OrdinalIgnoreCase),
+        "Leagues e FreeStyle devem usar diretórios raiz distintos.");
+
+    // 2. Adulteração manual no ClientAppSettings.json do Leagues
+    var tampered = new Dictionary<string, string>
+    {
+        ["DFIntTaskSchedulerTargetFps"] = "999",
+        ["DFIntMaxFrameBufferSize"] = "1",
+        ["DFIntConnectionMTUSize"] = "576",
+        ["FFlagHumanoidBypassTest"] = "True",
+        ["DFIntWorldstepRate"] = "120",
+        ["FFlagTimestepOverride"] = "True",
+        ["DFIntSubstepCount"] = "4",
+        ["FFlagDataSenderThrottle"] = "False",
+        ["FFlagReplicatorDelay"] = "True",
+        ["FFlagCollisionDisabled"] = "True",
+        ["DFIntHipheightScale"] = "5",
+        ["FFlagVelocityBoost"] = "True",
+        ["DFIntAltitudeLimit"] = "999",
+        ["FFlagFreefallBypass"] = "True"
+    };
+    File.WriteAllText(leaguesEnv.StagingClientAppSettingsPath, JsonSerializer.Serialize(tampered));
+
+    var leagueConfig = new LauncherConfig { SelectedPreset = GraphicsPreset.Performance, TargetFps = 240 };
+    var report = leaguesPolicy.SanitizeAndPersist(leaguesEnv, leagueConfig);
+
+    Assert(report.EffectiveTargetFps == 240, "FPS no Leagues deve ser travado em 240.");
+    Assert(report.EffectiveFrameBufferSize == "10", "FrameBuffer no Leagues deve ser travado em 10.");
+    Assert(report.EffectiveMtuSize == "1492", "MTU no Leagues deve ser travado em 1492.");
+    Assert(report.RemovedBlacklistedFlags.Count == 11, $"Todas as 11 flags proibidas devem ser removidas (removidas: {report.RemovedBlacklistedFlags.Count}).");
+
+    // 3. Teste de FPS <= 0 (tentativa de FPS infinito)
+    File.WriteAllText(leaguesEnv.StagingClientAppSettingsPath, """{"DFIntTaskSchedulerTargetFps":"0"}""");
+    var zeroFpsReport = leaguesPolicy.SanitizeAndPersist(leaguesEnv, leagueConfig);
+    Assert(zeroFpsReport.EffectiveTargetFps == 240, "FPS 0 no Leagues deve ser sobrescrito para 240.");
+
+    // 4. Recuperação de JSON corrompido
+    File.WriteAllText(leaguesEnv.StagingClientAppSettingsPath, "{ invalid json !!!");
+    var corruptReport = leaguesPolicy.SanitizeAndPersist(leaguesEnv, leagueConfig);
+    Assert(corruptReport.CorruptedJsonReset, "JSON corrompido deve acionar reset seguro.");
+    Assert(corruptReport.EffectiveTargetFps == 240, "Reset de JSON corrompido deve restaurar FPS 240.");
+
+    // 5. FreeStyle 300+ FPS sem afetar Leagues
+    var freeConfig = new LauncherConfig { SelectedPreset = GraphicsPreset.Cinema2, TargetFps = 360 };
+    var freeReport = freeStylePolicy.SanitizeAndPersist(freeEnv, freeConfig);
+    Assert(freeReport.EffectiveTargetFps == 360, "FreeStyle deve permitir 360 FPS (300+ Hz).");
+
+    // 6. Validação dos 3 presets
+    Assert(PresetProfiles.GetPresetFlags(GraphicsPreset.Performance)["FFlagDisablePostFx"] == "True", "Performance deve desativar PostFx.");
+    Assert(PresetProfiles.GetPresetFlags(GraphicsPreset.Cinema1)["FIntRenderShadowIntensity"] == "50", "Cinema 1 deve usar sombra 50.");
+    Assert(PresetProfiles.GetPresetFlags(GraphicsPreset.Cinema2)["DFIntTextureQualityOverride"] == "3", "Cinema 2 deve usar textura 3.");
+
+    // 7. Scanner estático de segurança (sem APIs de memória/injeção)
+    var srcRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src"));
+    if (Directory.Exists(srcRoot))
+    {
+        var forbiddenTokens = new[] { "WriteProcessMemory", "VirtualAllocEx", "CreateRemoteThread", "ROBLOX_singletonMutex" };
+        foreach (var csFile in Directory.GetFiles(srcRoot, "*.cs", SearchOption.AllDirectories))
+        {
+            var content = File.ReadAllText(csFile);
+            foreach (var token in forbiddenTokens)
+            {
+                Assert(!content.Contains(token, StringComparison.OrdinalIgnoreCase),
+                    $"Token proibido '{token}' encontrado em {csFile}");
+            }
+        }
+    }
+
+    // 8. Nomes dos binários, Discord RPC, Ícones e Marca d'Água/Selo
+    Assert(typeof(LeaguesHardcodedPolicy).Assembly.GetName().Name == "PilotStrap-Leagues",
+        "AssemblyName do Leagues deve ser PilotStrap-Leagues.");
+    Assert(typeof(FreeStyleEditionPolicy).Assembly.GetName().Name == "PilotStrap-FreeStyle",
+        "AssemblyName do FreeStyle deve ser PilotStrap-FreeStyle.");
+
+    var leagueRpc = DiscordRichPresencePipe.GetPresenceForEdition(EditionKind.Leagues);
+    Assert(leagueRpc.State == "Jogando via PilotStrap (LEAGUE)", "Discord RPC State do Leagues incorreto.");
+    Assert(leagueRpc.Details == "Leagues Edition | 240 FPS Cap", "Discord RPC Details do Leagues incorreto.");
+
+    var freeRpc = DiscordRichPresencePipe.GetPresenceForEdition(EditionKind.FreeStyle);
+    Assert(freeRpc.State == "Jogando via PilotStrap (FREESTYLE)", "Discord RPC State do FreeStyle incorreto.");
+    Assert(freeRpc.Details == "FREESTYLE EDITION - NOT FOR ANY SERIUS GAME TYPE", "Discord RPC Details do FreeStyle incorreto.");
+
+    if (Directory.Exists(srcRoot))
+    {
+        var leagueIco = Path.Combine(srcRoot, "PilotStrap.Leagues", "Assets", "leagues.ico");
+        var freeIco = Path.Combine(srcRoot, "PilotStrap.FreeStyle", "Assets", "freestyle.ico");
+        Assert(File.Exists(leagueIco) && File.Exists(freeIco), "Ícones .ico de ambas as edições devem existir.");
+        var leagueIcoBytes = File.ReadAllBytes(leagueIco);
+        var freeIcoBytes = File.ReadAllBytes(freeIco);
+        Assert(leagueIcoBytes.Length > 22 && leagueIcoBytes[0] == 0 && leagueIcoBytes[1] == 0 && leagueIcoBytes[2] == 1 && leagueIcoBytes[3] == 0,
+            "leagues.ico deve ter cabeçalho ICO válido.");
+        Assert(freeIcoBytes.Length > 22 && freeIcoBytes[0] == 0 && freeIcoBytes[1] == 0 && freeIcoBytes[2] == 1 && freeIcoBytes[3] == 0,
+            "freestyle.ico deve ter cabeçalho ICO válido.");
+        Assert(!SHA256.HashData(leagueIcoBytes).SequenceEqual(SHA256.HashData(freeIcoBytes)),
+            "Ícones leagues.ico e freestyle.ico devem ser distintos.");
+
+        var leagueXaml = File.ReadAllText(Path.Combine(srcRoot, "PilotStrap.Leagues", "MainWindow.xaml"));
+        var freeXaml = File.ReadAllText(Path.Combine(srcRoot, "PilotStrap.FreeStyle", "MainWindow.xaml"));
+        Assert(leagueXaml.Contains("PilotStrap — LEAGUES EDITION"), "Título da janela Leagues ausente.");
+        Assert(leagueXaml.Contains("LEAGUES EDITION — PC CHECK COMPLIANT (240 FPS CAP)"), "Selo verde Leagues ausente.");
+        Assert(freeXaml.Contains("PilotStrap — FREESTYLE EDITION"), "Título da janela FreeStyle ausente.");
+        Assert(freeXaml.Contains("FREESTYLE EDITION — NOT FOR ANY SERIUS GAME TYPE"), "Marca d'água FreeStyle ausente.");
+    }
+
+    Console.WriteLine("TODOS OS TESTES DO PILOTSTRAP PASSARAM COM SUCESSO.");
+}
+finally
+{
+    if (Directory.Exists(tempBase))
+    {
+        Directory.Delete(tempBase, recursive: true);
+    }
+}

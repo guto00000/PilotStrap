@@ -1,0 +1,187 @@
+<Window x:Class="PilotStrap.Leagues.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="PilotStrap — LEAGUES EDITION"
+        Icon="pack://application:,,,/Assets/leagues.ico"
+        Width="980"
+        Height="660"
+        MinWidth="860"
+        MinHeight="580"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource ObsidianBgBrush}"
+        Foreground="{StaticResource TextPrimaryBrush}">
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Header Mango Inc / Pilot Store -->
+        <Border Grid.Row="0" Style="{StaticResource PilotCardStyle}" Margin="0,0,0,14">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left">
+                    <TextBlock Text="PILOTSTRAP LEAGUES"
+                               FontSize="22"
+                               FontWeight="Bold"
+                               Foreground="{StaticResource MangoGoldBrush}" />
+                    <TextBlock Text="Mango Inc / Pilot Store • Edição Competitiva Auditável (Azure Latch &amp; Ligas)"
+                               FontSize="12"
+                               Foreground="{StaticResource TextMutedBrush}" />
+                </StackPanel>
+
+                <Border DockPanel.Dock="Right"
+                        Background="#063729"
+                        BorderBrush="#22C55E"
+                        BorderThickness="1.5"
+                        CornerRadius="6"
+                        Padding="14,7"
+                        VerticalAlignment="Center">
+                    <TextBlock Text="LEAGUES EDITION — PC CHECK COMPLIANT (240 FPS CAP)"
+                               Foreground="#4ADE80"
+                               FontWeight="Bold"
+                               FontSize="11.5" />
+                </Border>
+            </DockPanel>
+        </Border>
+
+        <!-- Conteúdo Principal -->
+        <TabControl Grid.Row="1"
+                    Background="{StaticResource SlateSurfaceBrush}"
+                    BorderBrush="{StaticResource BorderSubtleBrush}"
+                    Foreground="{StaticResource TextPrimaryBrush}">
+
+            <TabItem Header="Dashboard &amp; Presets">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14">
+                    <StackPanel>
+                        <TextBlock Text="Seletor Rápido de Presets Gráficos (Sem Cheats)"
+                                   FontSize="15"
+                                   FontWeight="Bold"
+                                   Margin="0,0,0,10" />
+
+                        <Grid Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Style="{StaticResource PilotCardStyle}" Margin="0,0,8,0">
+                                <StackPanel>
+                                    <TextBlock Text="Modo Performance" FontWeight="Bold" FontSize="14" Foreground="{StaticResource MangoGoldBrush}" />
+                                    <TextBlock Text="Menor input lag, D3D11, PostFX desativado, sem sombras pesadas e clareza máxima."
+                                               TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextMutedBrush}" Margin="0,6,0,12" />
+                                    <Button Content="Aplicar Performance" Click="OnSelectPerformance" Style="{StaticResource PilotSecondaryButtonStyle}" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="1" Style="{StaticResource PilotCardStyle}" Margin="4,0,4,0">
+                                <StackPanel>
+                                    <TextBlock Text="Modo Cinema 1" FontWeight="Bold" FontSize="14" Foreground="{StaticResource AmberAccentBrush}" />
+                                    <TextBlock Text="Leve e fluido: iluminação aprimorada, reflexos limpos e contraste alto com alto FPS."
+                                               TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextMutedBrush}" Margin="0,6,0,12" />
+                                    <Button Content="Aplicar Cinema 1" Click="OnSelectCinema1" Style="{StaticResource PilotSecondaryButtonStyle}" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="2" Style="{StaticResource PilotCardStyle}" Margin="8,0,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Modo Cinema 2" FontWeight="Bold" FontSize="14" Foreground="{StaticResource CoralAccentBrush}" />
+                                    <TextBlock Text="Ultra visual: shaders GPU, iluminação Phase 3, MSAA 4x e texturas no máximo."
+                                               TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextMutedBrush}" Margin="0,6,0,12" />
+                                    <Button Content="Aplicar Cinema 2" Click="OnSelectCinema2" Style="{StaticResource PilotSecondaryButtonStyle}" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <Border Style="{StaticResource PilotCardStyle}" Margin="0,0,0,16">
+                            <StackPanel>
+                                <TextBlock Text="Limite de FPS Competitivo (Trava Hard-Coded &lt;= 240)"
+                                           FontWeight="Bold" FontSize="14" Margin="0,0,0,8" />
+                                <StackPanel Orientation="Horizontal">
+                                    <ComboBox x:Name="FpsComboBox" Width="180" SelectionChanged="OnFpsChanged" Margin="0,0,14,0">
+                                        <ComboBoxItem Content="60" />
+                                        <ComboBoxItem Content="120" />
+                                        <ComboBoxItem Content="144" />
+                                        <ComboBoxItem Content="165" />
+                                        <ComboBoxItem Content="240" IsSelected="True" />
+                                    </ComboBox>
+                                    <TextBlock x:Name="ActivePresetLabel"
+                                               VerticalAlignment="Center"
+                                               Foreground="{StaticResource CyanAuditBrush}"
+                                               FontWeight="SemiBold" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource PilotCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="Integrações &amp; Telemetria" FontWeight="Bold" FontSize="14" Margin="0,0,0,8" />
+                                <CheckBox x:Name="DiscordRpcCheck" Content="Ativar Discord Rich Presence (IPC Nativo)" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,6" />
+                                <CheckBox x:Name="SyncGbsCheck" Content="Sincronizar FramerateCap no GlobalBasicSettings_13.xml (&lt;= 240)" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,10" />
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="Registrar Protocolo roblox-player:" Click="OnRegisterProtocol" Style="{StaticResource PilotSecondaryButtonStyle}" Margin="0,0,10,0" />
+                                    <Button Content="Ler Sessão Atual (Logs)" Click="OnReadSession" Style="{StaticResource PilotSecondaryButtonStyle}" />
+                                </StackPanel>
+                                <TextBlock x:Name="SessionInfoText" Margin="0,8,0,0" FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="Auditoria &amp; PC Check">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14">
+                    <StackPanel>
+                        <Border Style="{StaticResource PilotCardStyle}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Travas Hard-Coded Ativas (Imutáveis)" FontWeight="Bold" FontSize="14" Foreground="{StaticResource CyanAuditBrush}" Margin="0,0,0,8" />
+                                <TextBlock Text="• DFIntTaskSchedulerTargetFps &lt;= 240 (valores &lt;= 0 ou &gt; 240 são sobrescritos para 240)" FontSize="12" Margin="0,2" />
+                                <TextBlock Text="• DFIntMaxFrameBufferSize = 10 (forçado na inicialização e antes do launch)" FontSize="12" Margin="0,2" />
+                                <TextBlock Text="• DFIntConnectionMTUSize = 1492 (qualquer outro valor é bloqueado)" FontSize="12" Margin="0,2" />
+                                <TextBlock Text="• Blacklist ativa: Humanoid, Worldstep, Timestep, Substep, DataSender, Replicator, Collision, Hipheight, Velocity, Altitude, Freefall"
+                                           TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource PilotCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="Relatório de Auditoria Atual" FontWeight="Bold" FontSize="14" Margin="0,0,0,8" />
+                                <TextBox x:Name="AuditSummaryBox"
+                                         IsReadOnly="True"
+                                         TextWrapping="Wrap"
+                                         Height="240"
+                                         Background="{StaticResource ObsidianBgBrush}"
+                                         Foreground="{StaticResource CyanAuditBrush}"
+                                         BorderBrush="{StaticResource BorderSubtleBrush}"
+                                         FontFamily="Consolas"
+                                         FontSize="12" />
+                                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                    <Button Content="Re-executar Sanitização" Click="OnRunSanitizeNow" Style="{StaticResource PilotSecondaryButtonStyle}" Margin="0,0,10,0" />
+                                    <Button Content="Abrir Pasta Isolada" Click="OnOpenIsolatedFolder" Style="{StaticResource PilotSecondaryButtonStyle}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+
+        <!-- Rodapé -->
+        <Border Grid.Row="2" Style="{StaticResource PilotCardStyle}" Margin="0,14,0,0">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                    <TextBlock x:Name="StatusText" Text="Pronto para iniciar em modo competitivo auditado." FontWeight="SemiBold" />
+                    <ProgressBar x:Name="LaunchProgress" Width="360" Height="6" Minimum="0" Maximum="1" Value="0" Margin="0,6,0,0" />
+                </StackPanel>
+
+                <Button x:Name="LaunchButton"
+                        DockPanel.Dock="Right"
+                        Content="Iniciar Roblox (Leagues)"
+                        Click="OnLaunchRoblox"
+                        Style="{StaticResource PilotPrimaryButtonStyle}" />
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>
