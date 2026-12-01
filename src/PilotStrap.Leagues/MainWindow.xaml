@@ -119,7 +119,7 @@
                     <TextBlock x:Name="PageIconText" Text="&#xE80F;" Style="{StaticResource PilotIconText}" FontSize="22" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,2,12,0" />
                     <StackPanel>
                         <TextBlock x:Name="PageTitleText" Text="Início" Style="{StaticResource PilotPageTitleText}" />
-                        <TextBlock Text="Mango Inc / Pilot Store • Edição Competitiva Auditável" Style="{StaticResource PilotPageSubtitleText}" />
+                        <TextBlock Text="dead pilot • Edição Competitiva Auditável" Style="{StaticResource PilotPageSubtitleText}" />
                     </StackPanel>
                 </StackPanel>
 

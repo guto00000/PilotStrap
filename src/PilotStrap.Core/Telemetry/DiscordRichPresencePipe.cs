@@ -49,7 +49,7 @@ public sealed class DiscordRichPresencePipe : IDisposable
         {
             EditionKind.Leagues => (LeaguesDetails, LeaguesState, "PilotStrap — LEAGUES EDITION"),
             EditionKind.FreeStyle => (FreeStyleDetails, FreeStyleState, FreeStyleDetails),
-            _ => ("PilotStrap", "Mango Inc / Pilot Store", "PilotStrap")
+            _ => ("PilotStrap", "dead pilot", "PilotStrap")
         };
     }
 
@@ -206,7 +206,7 @@ public sealed class DiscordRichPresencePipe : IDisposable
     public static string BuildJoinServerUrl(string placeId, string jobId) =>
         $"https://www.roblox.com/games/start?placeId={Uri.EscapeDataString(placeId)}&gameInstanceId={Uri.EscapeDataString(jobId)}";
 
-    public void UpdatePresence(string details, string state, string largeText = "PilotStrap • Mango Inc / Pilot Store")
+    public void UpdatePresence(string details, string state, string largeText = "PilotStrap • dead pilot")
     {
         var payload = JsonSerializer.Serialize(new
         {

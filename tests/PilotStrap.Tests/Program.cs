@@ -681,13 +681,11 @@ try
     Assert(PilotStrap.FreeStyle.Graphics.NvidiaTools.IsRtx("NVIDIA GeForce RTX 4060") && !PilotStrap.FreeStyle.Graphics.NvidiaTools.IsRtx("NVIDIA GeForce GTX 1660")
            && !PilotStrap.FreeStyle.Graphics.NvidiaTools.IsNvidia("AMD Radeon RX 7600"), "Detecção de placa NVIDIA/RTX pelo nome.");
 
-    // 17. Metadados de versão dos executáveis (estúdio e versão de cada edição)
-    // Leagues e Core congelados em 1.3.0 com o nome antigo do estúdio (em análise); o FreeStyle já é "dead pilot".
-    const string LegacyStudio = "Mango Inc / Pilot Store";
+    // 17. Metadados de versão dos executáveis (estúdio dead pilot e versão de cada edição)
     foreach (var (asm, expectedVersion, studio) in new[]
              {
-                 (typeof(LeaguesHardcodedPolicy).Assembly, "1.3.0", LegacyStudio),
-                 (typeof(SafeZipExtractor).Assembly, "1.3.0", LegacyStudio),
+                 (typeof(LeaguesHardcodedPolicy).Assembly, "1.3.0", "dead pilot"),
+                 (typeof(SafeZipExtractor).Assembly, "1.3.0", "dead pilot"),
                  (typeof(FreeStyleEditionPolicy).Assembly, "1.5.0", "dead pilot")
              })
     {

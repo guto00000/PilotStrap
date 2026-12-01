@@ -2,7 +2,7 @@
   <img src="assets/logo.png" alt="PilotStrap Official Logo" width="220" style="border-radius:16px;" />
 </p>
 
-# PilotStrap — dead Pilot 
+# PilotStrap — dead pilot
 Um projeto do estúdio **dead pilot** · [dead-pilot.org](https://dead-pilot.org) *(o site ainda está em construção)*
 
 Bootstrapper open-source de Roblox em C# (.NET 8 / WPF), projetado com dois executáveis independentes, isolamento total de diretórios e foco em transparência para auditoria de ligas competitivas (como **Azure Latch**).
@@ -22,7 +22,7 @@ Bootstrapper open-source de Roblox em C# (.NET 8 / WPF), projetado com dois exec
 
 1. Baixe a edição que você quer. São executáveis únicos (`win-x64`, self-contained): não precisam de instalação nem do .NET instalado.
    - **FreeStyle** (Roblox normal / treino): [última release](https://github.com/guto00000/PilotStrap/releases/latest) → `PilotStrap-FreeStyle.exe` (v1.5.0).
-   - **Leagues** (ligas / PC Check): [release v1.3.0](https://github.com/guto00000/PilotStrap/releases/tag/v1.3.0) → `PilotStrap-Leagues.exe`. A Leagues está congelada enquanto passa por análise, então ela não sai nas releases novas do FreeStyle (e o `.exe` dela ainda traz o nome antigo do estúdio nos metadados).
+   - **Leagues** (ligas / PC Check): [release v1.3.0](https://github.com/guto00000/PilotStrap/releases/tag/v1.3.0) → `PilotStrap-Leagues.exe`. A Leagues está congelada enquanto passa por análise, então ela não sai nas releases novas do FreeStyle (o binário congelado da v1.3.0 ainda traz o nome antigo do estúdio nos metadados).
 2. Confira o SHA-256 com o [`SHA256SUMS.txt`](SHA256SUMS.txt) da release:
    ```powershell
    Get-FileHash .\PilotStrap-Leagues.exe -Algorithm SHA256
@@ -120,8 +120,6 @@ A pasta `/web` (`index.html`, `styles.css`, `app.js`) contém um catálogo respo
 
 ## 5. Build e Testes
 
-> 🧠 **Conselho sábio do estúdio:** *"C é uma língua do mal. C# e outros derivados são o inferno, por isso o uso do Claude."* — dead pilot
-
 Requer o .NET SDK 8 ou superior.
 
 ```powershell
@@ -204,3 +202,7 @@ Only artifacts built from the source code in this repository are signed, and eve
 - Overlay com [Vortice](https://github.com/amerkoleci/Vortice.Windows) © Amer Koleci (MIT); a ideia do overlay sem injeção vem do [Unishade](https://github.com/OMouta/Unishade) © OMouta (MIT) — nenhum código dele é incluído.
 - ReShade © crosire, [BSD 3-Clause](https://github.com/crosire/reshade/blob/main/LICENSE.md) — baixado sob demanda, não incluído nos binários. Efeitos SweetFX © CeeJay.dk e prod80 © prod80 (MIT), também baixados sob demanda.
 - PilotStrap não é afiliado, endossado nem patrocinado pela Roblox Corporation ou pela Discord Inc. "Roblox" e "Discord" são marcas de seus respectivos donos.
+
+---
+
+> *"C é uma língua do mal. C# e outros derivados são o inferno, por isso o uso do Claude."* — **dead pilot** ([dead-pilot.org](https://dead-pilot.org))

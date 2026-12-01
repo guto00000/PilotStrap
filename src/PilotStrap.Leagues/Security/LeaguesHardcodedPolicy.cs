@@ -28,7 +28,7 @@ public sealed class LeaguesHardcodedPolicy : IEditionPolicy
     };
 
     public EditionKind Edition => EditionKind.Leagues;
-    public string EditionDisplayName => "PilotStrap Leagues (Mango Inc / Pilot Store)";
+    public string EditionDisplayName => "PilotStrap Leagues (dead pilot)";
     public string IsolatedFolderName => "PilotStrapLeagues";
     public int MaxAllowedFps => MaxFpsCap;
     public bool IsStrictLeagueMode => true;

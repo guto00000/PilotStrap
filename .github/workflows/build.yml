@@ -50,9 +50,13 @@ jobs:
         id: version
         shell: pwsh
         run: |
-          [xml]$proj = Get-Content src/PilotStrap.Leagues/PilotStrap.Leagues.csproj
-          $version = ($proj.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
-          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -ne "v$version") {
+          $versions = foreach ($p in "src/PilotStrap.Leagues/PilotStrap.Leagues.csproj", "src/PilotStrap.FreeStyle/PilotStrap.FreeStyle.csproj") {
+            [xml]$xml = Get-Content $p
+            $raw = ($xml.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
+            [PSCustomObject]@{ Raw = $raw; Parsed = [version]$raw }
+          }
+          $version = ($versions | Sort-Object Parsed -Descending | Select-Object -First 1).Raw
+          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -ne "v$version" -and "${{ github.ref_name }}" -ne "freestyle-v$version") {
             throw "A tag ${{ github.ref_name }} não bate com a versão do projeto ($version)."
           }
           "version=$version" >> $env:GITHUB_OUTPUT
