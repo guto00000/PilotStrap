@@ -8,4 +8,7 @@
     <Product>PilotStrap Core</Product>
     <Version>1.0.0</Version>
   </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets\logo.png" />
+  </ItemGroup>
 </Project>

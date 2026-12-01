@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.png" alt="PilotStrap Official Logo" width="220" style="border-radius:16px;" />
+</p>
+
 # PilotStrap — Mango Inc / Pilot Store
 
 Bootstrapper open-source de Roblox em C# (.NET 8 / WPF), projetado com dois executáveis independentes, isolamento total de diretórios e foco em transparência para auditoria de ligas competitivas (como **Azure Latch**).

@@ -128,6 +128,14 @@ try
         Assert(leagueXaml.Contains("LEAGUES EDITION — PC CHECK COMPLIANT (240 FPS CAP)"), "Selo verde Leagues ausente.");
         Assert(freeXaml.Contains("PilotStrap — FREESTYLE EDITION"), "Título da janela FreeStyle ausente.");
         Assert(freeXaml.Contains("FREESTYLE EDITION — NOT FOR ANY SERIUS GAME TYPE"), "Marca d'água FreeStyle ausente.");
+
+        var repoRoot = Path.GetFullPath(Path.Combine(srcRoot, ".."));
+        var rootLogo = Path.Combine(repoRoot, "assets", "logo.png");
+        var coreLogo = Path.Combine(srcRoot, "PilotStrap.Core", "Assets", "logo.png");
+        Assert(File.Exists(rootLogo) && File.Exists(coreLogo), "Logo oficial PNG deve existir em assets/logo.png e PilotStrap.Core/Assets/logo.png.");
+        var logoBytes = File.ReadAllBytes(rootLogo);
+        Assert(logoBytes.Length > 8 && logoBytes[0] == 0x89 && logoBytes[1] == 0x50 && logoBytes[2] == 0x4E && logoBytes[3] == 0x47,
+            "assets/logo.png deve ter assinatura PNG válida.");
     }
 
     Console.WriteLine("TODOS OS TESTES DO PILOTSTRAP PASSARAM COM SUCESSO.");

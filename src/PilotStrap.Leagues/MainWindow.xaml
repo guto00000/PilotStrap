@@ -21,14 +21,21 @@
         <!-- Header Mango Inc / Pilot Store -->
         <Border Grid.Row="0" Style="{StaticResource PilotCardStyle}" Margin="0,0,0,14">
             <DockPanel LastChildFill="False">
-                <StackPanel DockPanel.Dock="Left">
-                    <TextBlock Text="PILOTSTRAP LEAGUES"
-                               FontSize="22"
-                               FontWeight="Bold"
-                               Foreground="{StaticResource MangoGoldBrush}" />
-                    <TextBlock Text="Mango Inc / Pilot Store • Edição Competitiva Auditável (Azure Latch &amp; Ligas)"
-                               FontSize="12"
-                               Foreground="{StaticResource TextMutedBrush}" />
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="52" Height="52" CornerRadius="10" BorderBrush="{StaticResource MangoGoldBrush}" BorderThickness="1.5" Margin="0,0,14,0">
+                        <Border.Background>
+                            <ImageBrush ImageSource="pack://application:,,,/PilotStrap.Core;component/Assets/logo.png" Stretch="UniformToFill" />
+                        </Border.Background>
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="PILOTSTRAP LEAGUES"
+                                   FontSize="22"
+                                   FontWeight="Bold"
+                                   Foreground="{StaticResource MangoGoldBrush}" />
+                        <TextBlock Text="Mango Inc / Pilot Store • Edição Competitiva Auditável (Azure Latch &amp; Ligas)"
+                                   FontSize="12"
+                                   Foreground="{StaticResource TextMutedBrush}" />
+                    </StackPanel>
                 </StackPanel>
 
                 <Border DockPanel.Dock="Right"
