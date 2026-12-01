@@ -416,7 +416,7 @@
                                         </Border>
                                         <StackPanel>
                                             <TextBlock Text="Baixe o ReShade" FontWeight="SemiBold" />
-                                            <TextBlock Text="Botão abaixo (só uma vez)." FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+                                            <TextBlock Text="ReShade + efeitos SweetFX e prod80 (só uma vez)." FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>
@@ -427,7 +427,7 @@
                                         </Border>
                                         <StackPanel>
                                             <TextBlock Text="Ative e escolha um preset" FontWeight="SemiBold" />
-                                            <TextBlock Text="Ex.: PilotStrap - Nitidez." FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+                                            <TextBlock Text="Nítido (leve) gasta quase nada de FPS." FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>
@@ -438,7 +438,7 @@
                                         </Border>
                                         <StackPanel>
                                             <TextBlock Text="No jogo, aperte Home" FontWeight="SemiBold" />
-                                            <TextBlock Text="Abre o menu para ajustar ao vivo." FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+                                            <TextBlock Text="Abre o menu do ReShade; Home de novo fecha." FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>
@@ -481,8 +481,8 @@
                                                 <TextBlock Text="&#xE7B3;" Style="{StaticResource PilotIconText}" FontSize="16" />
                                             </Border>
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
-                                                <TextBlock Text="Ativar ReShade no Roblox" Style="{StaticResource PilotSettingTitleText}" />
-                                                <TextBlock Text="Instala como dxgi.dll só na pasta isolada do FreeStyle. No jogo, a tecla Home abre o menu do ReShade." Style="{StaticResource PilotSettingDescText}" />
+                                                <TextBlock Text="Ativar ReShade (overlay, sem injetar)" Style="{StaticResource PilotSettingTitleText}" />
+                                                <TextBlock Text="Um app separado captura a janela do Roblox e desenha com os efeitos por cima. Nada entra no jogo. Só trabalha com o Roblox em foco, para poupar FPS. Use o Roblox em tela cheia ou janela." Style="{StaticResource PilotSettingDescText}" />
                                             </StackPanel>
                                             <ui:ToggleSwitch x:Name="ReShadeEnabledCheck" Grid.Column="2" Checked="OnReShadeEnabledChanged" Unchecked="OnReShadeEnabledChanged" />
                                         </Grid>
@@ -560,12 +560,12 @@
                                             </Border>
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
                                                 <TextBlock Text="Remover ReShade" Style="{StaticResource PilotSettingTitleText}" />
-                                                <TextBlock Text="Apaga o dxgi.dll de todas as versões do FreeStyle, a DLL e os shaders baixados. Seus presets ficam guardados." Style="{StaticResource PilotSettingDescText}" />
+                                                <TextBlock Text="Fecha o overlay e apaga o ReShade e os efeitos baixados. Seus presets ficam guardados." Style="{StaticResource PilotSettingDescText}" />
                                             </StackPanel>
                                             <Button Grid.Column="2" Content="Remover" Click="OnUninstallReShade" Style="{StaticResource PilotSecondaryButtonStyle}" MinWidth="130" />
                                         </Grid>
                                     </Border>
-                                    <TextBlock Text="ReShade © crosire (BSD 3-Clause), baixado direto de reshade.me e github.com/crosire/reshade-shaders. Disponível só na FreeStyle; a edição Leagues bloqueia e remove qualquer ReShade."
+                                    <TextBlock Text="ReShade © crosire (BSD 3-Clause), baixado de reshade.me. Efeitos: crosire/reshade-shaders, SweetFX (CeeJay.dk, MIT) e prod80 (MIT), da lista oficial do ReShade. Só na FreeStyle: o overlay se recusa a rodar sobre o Roblox da Leagues, que também bloqueia qualquer ReShade."
                                                Style="{StaticResource PilotSettingDescText}" Foreground="{StaticResource TextSubtleBrush}" FontSize="11" Margin="18,10,18,12" />
                                 </StackPanel>
                             </Border>

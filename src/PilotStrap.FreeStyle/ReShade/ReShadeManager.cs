@@ -24,22 +24,28 @@ public sealed record ReShadeStatus(bool DllReady, bool ShadersReady, string? Ver
 
 /// <summary>
 /// Integração do ReShade — EXCLUSIVA da edição FreeStyle (esta classe nem é compilada no
-/// PilotStrap-Leagues.exe). Baixa o instalador oficial de reshade.me, extrai o ReShade64.dll,
-/// baixa os shaders padrão (crosire/reshade-shaders, branch slim) e instala como dxgi.dll apenas
-/// dentro de %localappdata%\PilotStrapFreeStyle\Versions\&lt;versão&gt;. Nada é injetado em processo:
-/// é o próprio cliente que carrega o dxgi.dll da sua pasta, e remover o arquivo desfaz tudo.
+/// PilotStrap-Leagues.exe). Baixa o instalador oficial de reshade.me, extrai o ReShade64.dll e os pacotes
+/// oficiais de efeitos (padrão, SweetFX e prod80). O ReShade roda SÓ no processo do overlay do PilotStrap
+/// (<see cref="Overlay.OverlayHost"/>), que captura a janela do Roblox e desenha por cima: nada é colocado na
+/// pasta do Roblox nem injetado no jogo. Versões antigas que usavam dxgi.dll na pasta do Roblox são limpas.
 /// </summary>
 public sealed partial class ReShadeManager : IDisposable
 {
     public const string PinnedVersion = "6.4.1";
     public const string HomePageUrl = "https://reshade.me/";
     public const string SetupUrlFormat = "https://reshade.me/downloads/ReShade_Setup_{0}.exe";
-    public const string ShadersZipUrl = "https://github.com/crosire/reshade-shaders/archive/refs/heads/slim.zip";
+    /// <summary>Pacotes da lista oficial do ReShade (EffectPackages.ini) que o FreeStyle usa. Todos MIT.</summary>
+    public static readonly IReadOnlyList<(string Name, string Url)> ShaderPackages = new[]
+    {
+        ("Padrão (crosire/reshade-shaders)", "https://github.com/crosire/reshade-shaders/archive/slim.zip"),
+        ("SweetFX (CeeJay.dk)", "https://github.com/CeeJayDK/SweetFX/archive/master.zip"),
+        ("Color effects (prod80)", "https://github.com/prod80/prod80-ReShade-Repository/archive/master.zip")
+    };
 
     public const string ProxyDllName = "dxgi.dll";
     public const string IniFileName = "ReShade.ini";
     public const string MarkerFileName = ".pilotstrap-reshade";
-    public const string DefaultPresetFileName = "PilotStrap - Nitidez.ini";
+    public const string DefaultPresetFileName = "PilotStrap - Nitido (leve).ini";
     public const string CustomPresetFileName = "PilotStrap - Personalizado.ini";
     public const long MaxImportedPresetBytes = 512 * 1024;
 
@@ -48,46 +54,69 @@ public sealed partial class ReShadeManager : IDisposable
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
-    /// <summary>Presets prontos que usam só efeitos do pacote padrão (slim).</summary>
+    /// <summary>
+    /// Presets prontos, do mais leve ao mais bonito. CAS (nitidez da AMD) e Vibrance custam quase nada de GPU;
+    /// o Cinema usa bloom e correção de contraste, que pesam um pouco mais.
+    /// </summary>
     private static readonly IReadOnlyDictionary<string, string> BuiltInPresets = new Dictionary<string, string>
     {
         [DefaultPresetFileName] = """
-            Techniques=LumaSharpen@LumaSharpen.fx
-            TechniqueSorting=LumaSharpen@LumaSharpen.fx
+            Techniques=ContrastAdaptiveSharpen@CAS.fx,Vibrance@Vibrance.fx
+            TechniqueSorting=ContrastAdaptiveSharpen@CAS.fx,Vibrance@Vibrance.fx
 
-            [LumaSharpen.fx]
-            sharp_strength=0.650000
-            sharp_clamp=0.035000
-            """,
-        ["PilotStrap - Cores Vivas.ini"] = """
-            Techniques=Vibrance@Vibrance.fx,LumaSharpen@LumaSharpen.fx
-            TechniqueSorting=Vibrance@Vibrance.fx,LumaSharpen@LumaSharpen.fx
-
-            [LumaSharpen.fx]
-            sharp_strength=0.500000
-
-            [Vibrance.fx]
-            Vibrance=0.250000
-            """,
-        ["PilotStrap - Cinema.ini"] = """
-            Techniques=Tonemap@Tonemap.fx,Vibrance@Vibrance.fx,LumaSharpen@LumaSharpen.fx
-            TechniqueSorting=Tonemap@Tonemap.fx,Vibrance@Vibrance.fx,LumaSharpen@LumaSharpen.fx
-
-            [Tonemap.fx]
-            Gamma=1.050000
-            Exposure=0.000000
-            Saturation=0.100000
-            Defog=0.000000
+            [CAS.fx]
+            Contrast=0.000000
+            Sharpening=0.700000
 
             [Vibrance.fx]
             Vibrance=0.150000
-
-            [LumaSharpen.fx]
-            sharp_strength=0.400000
             """,
-        ["PilotStrap - Suave (FXAA).ini"] = """
-            Techniques=FXAA@FXAA.fx,Deband@Deband.fx
-            TechniqueSorting=FXAA@FXAA.fx,Deband@Deband.fx
+        ["PilotStrap - Vivo.ini"] = """
+            Techniques=Curves@Curves.fx,Vibrance@Vibrance.fx,ContrastAdaptiveSharpen@CAS.fx
+            TechniqueSorting=Curves@Curves.fx,Vibrance@Vibrance.fx,ContrastAdaptiveSharpen@CAS.fx
+
+            [Curves.fx]
+            Contrast=0.150000
+
+            [Vibrance.fx]
+            Vibrance=0.300000
+
+            [CAS.fx]
+            Sharpening=0.600000
+            """,
+        ["PilotStrap - Cinema.ini"] = """
+            Techniques=prod80_01A_RT_Correct_Contrast@PD80_01A_RT_Correct_Contrast.fx,Tonemap@Tonemap.fx,Vibrance@Vibrance.fx,prod80_02_Bloom@PD80_02_Bloom.fx,Vignette@Vignette.fx,ContrastAdaptiveSharpen@CAS.fx
+            TechniqueSorting=prod80_01A_RT_Correct_Contrast@PD80_01A_RT_Correct_Contrast.fx,Tonemap@Tonemap.fx,Vibrance@Vibrance.fx,prod80_02_Bloom@PD80_02_Bloom.fx,Vignette@Vignette.fx,ContrastAdaptiveSharpen@CAS.fx
+
+            [Tonemap.fx]
+            Gamma=1.000000
+            Exposure=0.000000
+            Saturation=0.050000
+            Bleach=0.000000
+            Defog=0.000000
+
+            [Vibrance.fx]
+            Vibrance=0.200000
+
+            [Vignette.fx]
+            Type=0
+            Ratio=1.000000
+            Radius=2.000000
+            Amount=-0.400000
+            Slope=2
+
+            [CAS.fx]
+            Sharpening=0.500000
+            """,
+        ["PilotStrap - Quente.ini"] = """
+            Techniques=prod80_04_ColorTemperature@PD80_04_Color_Temperature.fx,Vibrance@Vibrance.fx,ContrastAdaptiveSharpen@CAS.fx
+            TechniqueSorting=prod80_04_ColorTemperature@PD80_04_Color_Temperature.fx,Vibrance@Vibrance.fx,ContrastAdaptiveSharpen@CAS.fx
+
+            [Vibrance.fx]
+            Vibrance=0.200000
+
+            [CAS.fx]
+            Sharpening=0.600000
             """
     };
 
@@ -127,7 +156,14 @@ public sealed partial class ReShadeManager : IDisposable
     public ReShadeSettings Settings { get; }
 
     public bool IsDllReady => File.Exists(DllCachePath);
-    public bool AreShadersReady => Directory.Exists(ShadersDirectory) && Directory.EnumerateFiles(ShadersDirectory, "*.fx").Any();
+    public bool AreShadersReady => Directory.Exists(ShadersDirectory)
+                                   && Directory.EnumerateFiles(ShadersDirectory, "*.fx", SearchOption.AllDirectories).Any();
+
+    /// <summary>Overlay pronto para rodar: DLL baixada e efeitos instalados.</summary>
+    public bool IsOverlayReady => IsDllReady && AreShadersReady;
+
+    /// <summary>Arquivo de configuração lido pelo ReShade dentro do processo do overlay.</summary>
+    public string OverlayIniPath => Path.Combine(RootDirectory, IniFileName);
 
     public ReShadeStatus GetStatus() => new(
         IsDllReady,
@@ -178,10 +214,16 @@ public sealed partial class ReShadeManager : IDisposable
         SaveSettings();
 
         progress?.Report(("ReShade: baixando shaders padrão (reshade-shaders)...", 0.6));
-        var shadersZip = await DownloadBytesAsync(ShadersZipUrl, ct);
+        var packages = new List<byte[]>();
+        foreach (var (name, url) in ShaderPackages)
+        {
+            progress?.Report(($"ReShade: baixando efeitos — {name}...", 0.6 + 0.08 * packages.Count));
+            packages.Add(await DownloadBytesAsync(url, ct));
+        }
 
         progress?.Report(("ReShade: extraindo shaders com segurança...", 0.85));
-        InstallShaderPackage(shadersZip);
+        InstallShaderPackages(packages);
+        WriteOverlayIni();
 
         EnsureBuiltInPresets();
         progress?.Report(($"ReShade {version} pronto ({ListShaderFiles().Count} shaders).", 1.0));
@@ -246,30 +288,42 @@ public sealed partial class ReShadeManager : IDisposable
         }
     }
 
-    /// <summary>Instala o .zip do reshade-shaders (pasta raiz "reshade-shaders-slim/Shaders" e "/Textures").</summary>
-    public void InstallShaderPackage(byte[] zipBytes)
+    /// <summary>Instala um único pacote de efeitos (substitui os atuais).</summary>
+    public void InstallShaderPackage(byte[] zipBytes) => InstallShaderPackages(new[] { zipBytes });
+
+    /// <summary>
+    /// Instala vários pacotes oficiais de uma vez: cada .zip tem uma pasta raiz (ex.: "SweetFX-master") com
+    /// "Shaders" e "Textures"; tudo é mesclado (subpastas preservadas) e só então substitui a instalação atual.
+    /// </summary>
+    public void InstallShaderPackages(IEnumerable<byte[]> zipPackages)
     {
         var staging = Path.Combine(CacheDirectory, "shaders_" + Guid.NewGuid().ToString("N"));
+        var mergedShaders = Path.Combine(staging, "merged", "Shaders");
+        var mergedTextures = Path.Combine(staging, "merged", "Textures");
         try
         {
-            using (var ms = new MemoryStream(zipBytes, writable: false))
+            Directory.CreateDirectory(mergedShaders);
+            Directory.CreateDirectory(mergedTextures);
+            int index = 0;
+            foreach (var zipBytes in zipPackages)
             {
-                SafeZipExtractor.ExtractToDirectory(ms, staging);
+                var extracted = Path.Combine(staging, "pkg" + index++);
+                using (var ms = new MemoryStream(zipBytes, writable: false))
+                {
+                    SafeZipExtractor.ExtractToDirectory(ms, extracted);
+                }
+
+                var shadersSrc = FindChildDirectory(extracted, "Shaders")
+                                 ?? throw new InvalidDataException("Pacote de shaders sem a pasta 'Shaders'.");
+                CopyDirectory(shadersSrc, mergedShaders);
+                if (FindChildDirectory(extracted, "Textures") is { } texturesSrc)
+                {
+                    CopyDirectory(texturesSrc, mergedTextures);
+                }
             }
 
-            var shadersSrc = FindChildDirectory(staging, "Shaders")
-                             ?? throw new InvalidDataException("Pacote de shaders sem a pasta 'Shaders'.");
-            var texturesSrc = FindChildDirectory(staging, "Textures");
-
-            ReplaceDirectory(shadersSrc, ShadersDirectory);
-            if (texturesSrc is not null)
-            {
-                ReplaceDirectory(texturesSrc, TexturesDirectory);
-            }
-            else
-            {
-                Directory.CreateDirectory(TexturesDirectory);
-            }
+            ReplaceDirectory(mergedShaders, ShadersDirectory);
+            ReplaceDirectory(mergedTextures, TexturesDirectory);
         }
         finally
         {
@@ -280,41 +334,37 @@ public sealed partial class ReShadeManager : IDisposable
         }
     }
 
+    private static void CopyDirectory(string source, string destination)
+    {
+        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            var target = Path.Combine(destination, Path.GetRelativePath(source, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target, overwrite: true);
+        }
+    }
+
     // ===================== Aplicar / remover na pasta da versão =====================
 
-    /// <summary>Gancho chamado pelo launch do FreeStyle logo antes de abrir o Roblox.</summary>
+    /// <summary>
+    /// Gancho do launch: o ReShade não vai mais para a pasta do Roblox (o anti-cheat do jogo bloqueia DLLs lá).
+    /// Só limpa o dxgi.dll de versões antigas do PilotStrap e deixa o ReShade.ini do overlay atualizado.
+    /// </summary>
     public Task PreLaunchAsync(string versionDirectory, CancellationToken ct = default)
     {
-        if (Settings.Enabled && IsDllReady)
+        RemoveFromVersion(versionDirectory);
+        if (IsOverlayReady)
         {
-            ApplyToVersion(versionDirectory);
-        }
-        else
-        {
-            RemoveFromVersion(versionDirectory);
+            WriteOverlayIni();
         }
 
         return Task.CompletedTask;
     }
 
-    public void ApplyToVersion(string versionDirectory)
+    /// <summary>Grava o ReShade.ini que o overlay usa (preset escolhido, efeitos e cache do PilotStrap).</summary>
+    public void WriteOverlayIni()
     {
-        if (!IsDllReady)
-        {
-            throw new InvalidOperationException("Baixe o ReShade antes de ativá-lo.");
-        }
-
-        if (!Directory.Exists(versionDirectory))
-        {
-            throw new DirectoryNotFoundException($"Pasta da versão não encontrada: {versionDirectory}");
-        }
-
-        EnsureVersionDirectoryIsOurs(versionDirectory);
-
-        var presetPath = ResolvePresetPath(Settings.PresetFileName);
-        File.Copy(DllCachePath, Path.Combine(versionDirectory, ProxyDllName), overwrite: true);
-        File.WriteAllText(Path.Combine(versionDirectory, IniFileName), BuildReShadeIni(presetPath), new UTF8Encoding(false));
-        File.WriteAllText(Path.Combine(versionDirectory, MarkerFileName), $"{Settings.InstalledVersion}|{Settings.DllSha256}|{DateTimeOffset.UtcNow:O}");
+        File.WriteAllText(OverlayIniPath, BuildReShadeIni(ResolvePresetPath(Settings.PresetFileName)), new UTF8Encoding(false));
     }
 
     public void RemoveFromVersion(string versionDirectory)
@@ -392,7 +442,13 @@ public sealed partial class ReShadeManager : IDisposable
             $"TextureSearchPaths={TexturesDirectory}\\**",
             $"IntermediateCachePath={cache}",
             $"PresetPath={presetPath}",
+            // Desempenho: efeitos compilados com os valores atuais como constantes, efeitos desligados nem são
+            // carregados e o cache de compilação fica em disco (abre mais rápido na próxima vez).
             "PerformanceMode=1",
+            "SkipLoadingDisabledEffects=1",
+            "NoEffectCache=0",
+            "NoReloadOnInit=0",
+            "CheckForUpdates=0",
             "",
             "[INPUT]",
             "KeyOverlay=36,0,0,0",
@@ -416,9 +472,10 @@ public sealed partial class ReShadeManager : IDisposable
             return Array.Empty<string>();
         }
 
-        return Directory.GetFiles(ShadersDirectory, "*.fx", SearchOption.TopDirectoryOnly)
+        return Directory.GetFiles(ShadersDirectory, "*.fx", SearchOption.AllDirectories)
             .Select(Path.GetFileName)
             .OfType<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
@@ -461,11 +518,32 @@ public sealed partial class ReShadeManager : IDisposable
             throw new InvalidOperationException("Escolha pelo menos um shader instalado.");
         }
 
-        var techniques = string.Join(",", chosen.Select(fx => $"{Path.GetFileNameWithoutExtension(fx)}@{fx}"));
+        var techniques = string.Join(",", chosen.Select(fx => $"{TechniqueNameOf(fx)}@{fx}"));
         var content = $"Techniques={techniques}\r\nTechniqueSorting={techniques}\r\n";
         File.WriteAllText(Path.Combine(PresetsDirectory, CustomPresetFileName), content, new UTF8Encoding(false));
         SelectPreset(CustomPresetFileName);
         return CustomPresetFileName;
+    }
+
+    [GeneratedRegex(@"^\s*technique\s+([A-Za-z_][A-Za-z0-9_]*)", RegexOptions.Multiline)]
+    private static partial Regex TechniqueRegex();
+
+    /// <summary>Nome da (primeira) técnica declarada no .fx — nem sempre igual ao nome do arquivo (CAS.fx → ContrastAdaptiveSharpen).</summary>
+    public string TechniqueNameOf(string fxFileName)
+    {
+        var path = Directory.Exists(ShadersDirectory)
+            ? Directory.EnumerateFiles(ShadersDirectory, Path.GetFileName(fxFileName), SearchOption.AllDirectories).FirstOrDefault()
+            : null;
+        if (path is not null)
+        {
+            var match = TechniqueRegex().Match(File.ReadAllText(path));
+            if (match.Success)
+            {
+                return match.Groups[1].Value;
+            }
+        }
+
+        return Path.GetFileNameWithoutExtension(fxFileName);
     }
 
     /// <summary>Importa um preset .ini de outro lugar (ex.: baixado da internet) e o seleciona.</summary>

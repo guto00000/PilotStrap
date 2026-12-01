@@ -36,7 +36,7 @@ Requisitos: Windows 10/11 x64.
 - **Continuar jogando**: cards com thumbnail, criador e data de entrada dos últimos jogos, com botão **Jogar**. A lista é montada localmente a partir das partidas e dos logs do próprio Roblox (`%localappdata%\Roblox\logs`).
 - **Discord Rich Presence** (app oficial *Pilot strap*): jogo atual, criador e ícone, o strap/edição em uso, cronômetro desde a entrada e botões *Entrar no Servidor* / *Página do Jogo*. Pode ser desligado. Application ID personalizado é opcional.
 - **Download do cliente** direto da CDN oficial do Roblox, com verificação MD5, gravação atômica (`.part`) e extração segura (`SafeZipExtractor`); o launch é recusado se a versão não estiver completa.
-- **ReShade** (somente FreeStyle, opcional).
+- **ReShade por overlay** (somente FreeStyle, opcional): efeitos do ReShade sobre o Roblox **sem injetar nada no jogo** (ver 3.1).
 - **Visuais do FreeStyle** (Performance, Equilibrado, Cinema e **Cinema ++**) feitos só com as FastFlags que o Roblox ainda aceita localmente (lista oficial `DFStringAllowedPublicFlags`); flags fora da lista são descartadas e aparecem no relatório.
 - **RTX da NVIDIA** (somente FreeStyle): o Cinema ++ usa **DLDSR** (o Windows vai para uma resolução maior só enquanto o Roblox está aberto e volta sozinho depois) e a página tem atalhos para RTX Dynamic Vibrance e RTX HDR no NVIDIA App. Nada é injetado no Roblox. DLSS não é possível: o Roblox não implementa DLSS no motor.
 
@@ -53,7 +53,7 @@ Requisitos: Windows 10/11 x64.
 | **MTU & Blacklist Física/Rede** | `DFIntConnectionMTUSize = 1492` + 11 categorias bloqueadas | Uso livre casual/treino (sem cheats/injeção) |
 | **Status no Discord Rich Presence** | Jogo atual + `Jogando via PilotStrap (LEAGUE)` | Jogo atual + `Jogando via PilotStrap (FREESTYLE)` |
 | **Relatório SHA-256 (`AuditReport.json`)** | `%localappdata%\PilotStrapLeagues\Logs\AuditReport.json` (`.\PilotStrap-Leagues.exe --audit`) | `%localappdata%\PilotStrapFreeStyle\Logs\AuditReport.json` |
-| **ReShade / DLL proxy** | **Bloqueado**: zero código de ReShade no binário; qualquer `dxgi.dll`, `d3d*.dll`, `ReShade.ini` ou `reshade-shaders` em `Versions\*` é removido, registrado em `RemovedForeignModules` e o launch é recusado se não puder ser removido | Opcional: ReShade oficial (reshade.me) instalado como `dxgi.dll` só em `%localappdata%\PilotStrapFreeStyle\Versions\<versão>` |
+| **ReShade / DLL proxy** | **Bloqueado**: zero código de ReShade no binário; qualquer `dxgi.dll`, `d3d*.dll`, `ReShade.ini` ou `reshade-shaders` em `Versions\*` é removido, registrado em `RemovedForeignModules` e o launch é recusado se não puder ser removido | Opcional: ReShade oficial (reshade.me) rodando num **overlay separado**, que captura a janela do jogo; nada vai para a pasta do Roblox |
 
 ### League & PC Check Staff Notice
 
@@ -92,16 +92,22 @@ O comando gera `%localappdata%\PilotStrapLeagues\Logs\AuditReport.json` com o SH
 
 - Zero manipulação de memória de processo, zero injeção de DLL em processo, zero hooks em `RobloxPlayerBeta.exe` e zero bypass de Hyperion (nas duas edições).
 - **Leagues**: toda configuração ocorre exclusivamente via `ClientSettings\ClientAppSettings.json` e `GlobalBasicSettings_13.xml` suportados pelo cliente oficial; nenhum arquivo extra é colocado na pasta do cliente.
-- **FreeStyle**: além disso, permite opcionalmente o ReShade (ver abaixo), que é um arquivo `dxgi.dll` carregado pelo próprio cliente a partir da sua pasta — nada é injetado em processo, e desativar apaga o arquivo.
+- **FreeStyle**: além disso, permite opcionalmente o ReShade por **overlay** (ver abaixo): ele roda num processo do próprio PilotStrap que captura a janela do Roblox; nenhuma DLL vai para a pasta do jogo e nada é injetado no Roblox.
 - Pacotes do Roblox: download com verificação MD5, gravação via `.part` + move atômico, extração com `SafeZipExtractor` (bloqueia ZipSlip, `:`/ADS, nomes inválidos e zip bombs) e launch recusado se a versão não estiver completa.
 
-## 3.1 ReShade (somente `PilotStrap-FreeStyle.exe`)
+## 3.1 ReShade por overlay (somente `PilotStrap-FreeStyle.exe`)
 
-- Página **ReShade & Shaders**: baixar/atualizar, ativar/desativar, escolher preset, importar `.ini`, criar preset a partir dos shaders instalados e remover.
-- Só é baixado quando você clica em **Baixar ReShade**: instalador oficial de `reshade.me` (versão sem add-ons; a DLL é extraída do zip anexado ao instalador) e shaders padrão de `github.com/crosire/reshade-shaders` (branch `slim`). O ReShade não vem embutido nos executáveis.
-- Tudo fica em `%localappdata%\PilotStrapFreeStyle\ReShade`; a instalação na versão é só `dxgi.dll` + `ReShade.ini` (com caminhos absolutos para shaders e preset). No jogo, **Home** abre o menu do ReShade.
-- O código do ReShade existe apenas no projeto `PilotStrap.FreeStyle`; os testes garantem que o assembly da Leagues não contém nenhum tipo de ReShade nem referencia o FreeStyle.
-- O suporte do Roblox ao ReShade pode mudar a qualquer momento; se o cliente recusar a DLL, basta desativar na página.
+O mesmo jeito do RiShade/[Unishade](https://github.com/OMouta/Unishade): o ReShade **não entra no Roblox**.
+
+- O `PilotStrap-FreeStyle.exe` abre um segundo processo dele mesmo (`--reshade-overlay`). Esse processo carrega o ReShade **nele mesmo**, captura só a janela do Roblox com a captura de tela do Windows (`Windows.Graphics.Capture`, sem cursor e sem borda) e desenha o resultado numa janela por cima do jogo, transparente para cliques.
+- **Otimizado para manter o FPS:** a imagem não passa pela CPU (cópia direto na GPU); só desenha quando o Roblox entrega frame novo; no máximo 1 frame na fila; para de trabalhar quando o Roblox não está em foco ou está minimizado; ReShade em modo de desempenho, com efeitos desligados nem carregados. O preset padrão (*Nítido*: CAS + Vibrance) custa quase nada.
+- **Home** abre o menu do ReShade (o overlay passa a receber clique enquanto o menu está aberto); Home de novo fecha e devolve o foco ao Roblox.
+- O overlay abre junto com o Roblox (ou na hora, se você ligar com o jogo aberto) e fecha quando o jogo fecha. Ele se recusa a rodar sobre um Roblox aberto pela edição Leagues.
+- Página **ReShade & Shaders**: baixar/atualizar, ligar/desligar, escolher preset (*Nítido (leve)*, *Vivo*, *Cinema*, *Quente*), importar `.ini`, criar preset com os efeitos instalados e remover.
+- Só é baixado quando você clica em **Baixar ReShade**: instalador oficial de `reshade.me` (versão sem add-ons; a DLL é extraída do zip anexado ao instalador) e três pacotes da lista oficial do ReShade: padrão (`crosire/reshade-shaders`), **SweetFX** e **prod80** (ambos MIT).
+- Tudo fica em `%localappdata%\PilotStrapFreeStyle\ReShade`. Versões antigas do PilotStrap que usavam `dxgi.dll` na pasta do Roblox são limpas automaticamente.
+- Limitações: Roblox em tela cheia (padrão, sem borda) ou em janela; efeitos que precisam da profundidade da cena (oclusão, RTGI) não funcionam, porque o overlay só vê a imagem; cerca de 1 frame a mais de atraso.
+- O código do ReShade e do overlay existe apenas no projeto `PilotStrap.FreeStyle`; os testes garantem que o assembly da Leagues não contém nenhum tipo de ReShade nem referencia o FreeStyle.
 
 ## 4. Webpage de FastFlags (`/web`)
 
@@ -146,7 +152,7 @@ O PilotStrap só grava dentro das suas pastas isoladas, com estas exceções:
 | :--- | :--- | :--- |
 | `HKCU\Software\Classes\roblox-player` e `HKCU\Software\Classes\roblox` (abrir links "Jogar" pelo PilotStrap) | **Só** ao clicar em *Registrar protocolos* na página Discord & Integrações | Reinstalar/abrir o Roblox oficial (ele registra os protocolos de volta) ou apagar essas chaves |
 | `%localappdata%\Roblox\GlobalBasicSettings_13.xml` (limite de FPS do menu do Roblox, `FramerateCap`) | Ao iniciar o Roblox com a sincronização ligada (padrão; pode ser desligada em Gráficos). Leagues grava até 240; FreeStyle grava o mesmo valor do FastFlag (9999 = sem limite) para o FPS não oscilar | Mudar o limite de FPS no menu do Roblox ou desligar a opção |
-| `dxgi.dll` + `ReShade.ini` na pasta de versão do FreeStyle | **Só** se você ativar o ReShade (FreeStyle) | Desativar ou *Remover ReShade* na página do ReShade |
+| Overlay do ReShade (um segundo processo do FreeStyle, janela por cima do Roblox) | **Só** se você ativar o ReShade (FreeStyle), enquanto o Roblox estiver aberto | Desligar ou *Remover ReShade* na página do ReShade; ele também fecha sozinho com o Roblox |
 | Qualidade gráfica do menu do Roblox (`SavedQualityLevel` / `GraphicsQualityLevel` no `GlobalBasicSettings_13.xml`) | **Só** com os visuais Cinema ou Cinema ++ do FreeStyle, ao iniciar o Roblox (vai para 10) | Mudar a qualidade no menu do Roblox ou escolher Performance/Equilibrado |
 | Resolução do Windows (DLDSR) | **Só** com o Cinema ++ e a opção DLDSR ligada, enquanto o Roblox estiver aberto. A troca não é salva no Windows | Volta sozinha quando o Roblox fecha; se o PilotStrap fechar no meio, volta na próxima abertura (ou reinicie o PC) |
 
@@ -172,7 +178,7 @@ PilotStrap has no telemetry, analytics, ads or accounts, and never reads or send
 | `clientsettings.roblox.com`, `setup.rbxcdn.com` (Roblox) | Find and download the official Roblox client | Standard HTTP requests (no personal data) |
 | `apis.roblox.com`, `games.roblox.com`, `thumbnails.roblox.com` (Roblox) | Name, creator, icon and thumbnail of the game you are playing / recently played | Public place/universe IDs only |
 | Discord desktop app (local IPC pipe) | Rich Presence (can be turned off) | Current game name, icon, edition and join/game-page links are handed to your local Discord app, which publishes them on your Discord profile under Discord's own [privacy policy](https://discord.com/privacy) |
-| `reshade.me`, `github.com` (FreeStyle only) | Download ReShade and its shaders | Only when you click *Baixar ReShade*; standard HTTP requests |
+| `reshade.me`, `github.com` (FreeStyle only) | Download ReShade and its official effect packages (standard, SweetFX, prod80) | Only when you click *Baixar ReShade*; standard HTTP requests |
 
 Your settings, the "continue playing" list and the audit report are stored only on your PC in `%localappdata%\PilotStrapLeagues` / `%localappdata%\PilotStrapFreeStyle`. Roblox itself is subject to the [Roblox privacy policy](https://www.roblox.com/info/privacy).
 
@@ -191,5 +197,6 @@ Only artifacts built from the source code in this repository are signed, and eve
 
 - Código sob a [licença MIT](LICENSE) © 2026 Mango Inc / Pilot Store.
 - Interface Fluent com [WPF-UI](https://github.com/lepoco/wpfui) © Leszek Pomianowski e colaboradores, licença MIT (a mesma base de controles usada por outros bootstrappers como o Voidstrap; nenhum código do Voidstrap é incluído).
-- ReShade © crosire, [BSD 3-Clause](https://github.com/crosire/reshade/blob/main/LICENSE.md) — baixado sob demanda, não incluído nos binários.
+- Overlay com [Vortice](https://github.com/amerkoleci/Vortice.Windows) © Amer Koleci (MIT); a ideia do overlay sem injeção vem do [Unishade](https://github.com/OMouta/Unishade) © OMouta (MIT) — nenhum código dele é incluído.
+- ReShade © crosire, [BSD 3-Clause](https://github.com/crosire/reshade/blob/main/LICENSE.md) — baixado sob demanda, não incluído nos binários. Efeitos SweetFX © CeeJay.dk e prod80 © prod80 (MIT), também baixados sob demanda.
 - PilotStrap não é afiliado, endossado nem patrocinado pela Roblox Corporation ou pela Discord Inc. "Roblox" e "Discord" são marcas de seus respectivos donos.

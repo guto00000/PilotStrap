@@ -10,6 +10,7 @@ using PilotStrap.Core.Models;
 using PilotStrap.Core.Telemetry;
 using PilotStrap.Core.UI;
 using PilotStrap.FreeStyle.Graphics;
+using PilotStrap.FreeStyle.Overlay;
 using PilotStrap.FreeStyle.Performance;
 using PilotStrap.FreeStyle.Policy;
 using PilotStrap.FreeStyle.ReShade;
@@ -35,6 +36,7 @@ public partial class MainWindow : Window
     private readonly FreeStyleVisualSettings _visual;
     private readonly FreeStyleLaunchPrep _prep;
     private readonly DldsrSession _dldsr;
+    private readonly OverlayController _overlay;
     private readonly string? _gpuName;
     private bool _suppressRtxEvents;
     private readonly int _monitorHz;
@@ -49,7 +51,8 @@ public partial class MainWindow : Window
         ReShadeManager reshade,
         PresenceMonitor monitor,
         FreeStyleLaunchPrep prep,
-        DldsrSession dldsr)
+        DldsrSession dldsr,
+        OverlayController overlay)
     {
         InitializeComponent();
         _env = env;
@@ -59,6 +62,7 @@ public partial class MainWindow : Window
         _monitor = monitor;
         _prep = prep;
         _dldsr = dldsr;
+        _overlay = overlay;
         _visual = FreeStyleVisualProfiles.Load(env, config.SelectedPreset);
         _gpuName = NvidiaTools.GetPrimaryGpuName();
         _fps = FpsPlanner.Load(env);
@@ -637,7 +641,7 @@ public partial class MainWindow : Window
             }
             else
             {
-                ReShadeStatusText.Text = "Não baixado. O download vem direto de reshade.me (instalador oficial).";
+                ReShadeStatusText.Text = "Não baixado. Baixa o ReShade oficial (reshade.me) e os efeitos SweetFX e prod80.";
                 ReShadeDownloadLabel.Text = "Baixar ReShade";
             }
 
@@ -663,25 +667,31 @@ public partial class MainWindow : Window
         RefreshPresetAndQuickTiles();
     }
 
-    /// <summary>Aplica (ou remove) o ReShade já na versão instalada, sem esperar o próximo launch.</summary>
+    /// <summary>
+    /// Aplica a mudança do ReShade na hora: limpa o dxgi.dll antigo da pasta do Roblox (se existir) e liga, desliga
+    /// ou reinicia o overlay (que lê o preset ao abrir) quando o Roblox já está aberto.
+    /// </summary>
     private void SyncReShadeWithCurrentVersion()
     {
-        if (string.IsNullOrWhiteSpace(_config.InstalledVersionHash))
-        {
-            return;
-        }
-
         try
         {
-            _reshade.PreLaunchAsync(_env.GetVersionDirectory(_config.InstalledVersionHash)).GetAwaiter().GetResult();
+            if (!string.IsNullOrWhiteSpace(_config.InstalledVersionHash))
+            {
+                _reshade.PreLaunchAsync(_env.GetVersionDirectory(_config.InstalledVersionHash)).GetAwaiter().GetResult();
+            }
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            StatusText.Text = "Feche o Roblox para aplicar a mudança do ReShade (ela entra no próximo launch).";
+            StatusText.Text = "Não consegui limpar a pasta da versão agora; tento de novo no próximo launch.";
         }
-        catch (UnauthorizedAccessException)
+
+        if (!_reshade.Settings.Enabled || !_reshade.IsOverlayReady)
         {
-            StatusText.Text = "Sem permissão para alterar a pasta da versão; a mudança entra no próximo launch.";
+            _overlay.Stop();
+        }
+        else if (_monitor.IsRobloxRunning)
+        {
+            _ = _overlay.RestartAsync();
         }
     }
 
@@ -727,8 +737,10 @@ public partial class MainWindow : Window
         _reshade.SetEnabled(wantEnabled);
         SyncReShadeWithCurrentVersion();
         StatusText.Text = wantEnabled
-            ? "ReShade ativado no FreeStyle (tecla Home abre o menu no jogo)."
-            : "ReShade desativado e removido da pasta da versão.";
+            ? _monitor.IsRobloxRunning
+                ? "ReShade ligado: o overlay já está abrindo sobre o Roblox (Home abre o menu)."
+                : "ReShade ligado: o overlay abre junto com o Roblox (Home abre o menu)."
+            : "ReShade desligado: o overlay foi fechado.";
         RefreshPresetAndQuickTiles();
     }
 
@@ -820,6 +832,7 @@ public partial class MainWindow : Window
 
         try
         {
+            _overlay.Stop();
             _reshade.Uninstall();
             StatusText.Text = "ReShade removido do PilotStrap FreeStyle.";
         }

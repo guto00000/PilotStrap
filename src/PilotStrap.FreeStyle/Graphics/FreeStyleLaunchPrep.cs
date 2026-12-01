@@ -1,12 +1,14 @@
 using PilotStrap.Core.Configuration;
 using PilotStrap.Core.Models;
+using PilotStrap.FreeStyle.Overlay;
 using PilotStrap.FreeStyle.ReShade;
 
 namespace PilotStrap.FreeStyle.Graphics;
 
 /// <summary>
 /// Tudo que o FreeStyle prepara logo antes de abrir o Roblox (gancho de pré-launch). Nada é injetado no jogo:
-/// só arquivos de configuração do próprio Roblox e, no Cinema ++, a resolução do Windows (DLDSR, temporária).
+/// só arquivos de configuração do próprio Roblox, no Cinema ++ a resolução do Windows (DLDSR, temporária) e,
+/// com o ReShade ligado, o overlay (outro processo que captura a janela do jogo).
 /// </summary>
 public sealed class FreeStyleLaunchPrep
 {
@@ -14,9 +16,11 @@ public sealed class FreeStyleLaunchPrep
     private readonly LauncherConfig _config;
     private readonly ReShadeManager _reshade;
     private readonly DldsrSession _dldsr;
+    private readonly OverlayController? _overlay;
 
-    public FreeStyleLaunchPrep(IsolatedEnvironment env, LauncherConfig config, ReShadeManager reshade, DldsrSession dldsr)
+    public FreeStyleLaunchPrep(IsolatedEnvironment env, LauncherConfig config, ReShadeManager reshade, DldsrSession dldsr, OverlayController? overlay = null)
     {
+        _overlay = overlay;
         _env = env;
         _config = config;
         _reshade = reshade;
@@ -34,6 +38,9 @@ public sealed class FreeStyleLaunchPrep
     public async Task PrepareAsync(string versionDirectory, CancellationToken ct)
     {
         await _reshade.PreLaunchAsync(versionDirectory, ct);
+
+        // ReShade por overlay (processo separado): ele espera a janela do Roblox abrir e fecha junto com o jogo.
+        _overlay?.StartIfEnabled();
 
         var visual = FreeStyleVisualProfiles.Load(_env, _config.SelectedPreset);
         if (FreeStyleVisualProfiles.MenuQualityLevel(visual.Preset) is int quality)

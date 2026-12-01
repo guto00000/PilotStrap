@@ -5,6 +5,7 @@ using PilotStrap.Core.Models;
 using PilotStrap.Core.Telemetry;
 using PilotStrap.Core.UI;
 using PilotStrap.FreeStyle.Graphics;
+using PilotStrap.FreeStyle.Overlay;
 using PilotStrap.FreeStyle.Performance;
 using PilotStrap.FreeStyle.Policy;
 using PilotStrap.FreeStyle.ReShade;
@@ -23,6 +24,14 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // Processo do overlay do ReShade (separado da interface; o ReShade só é carregado nele).
+        if (LaunchArguments.HasFlag(e.Args, OverlayController.OverlayFlag))
+        {
+            var overlayEnv = new IsolatedEnvironment(new FreeStyleEditionPolicy().IsolatedFolderName);
+            Shutdown(OverlayController.RunOverlayProcess(e.Args, overlayEnv));
+            return;
+        }
 
         // Destaque Fluent (WPF-UI) na cor da edição: toggles ligados, foco e seleção.
         Wpf.Ui.Appearance.ApplicationAccentColorManager.Apply(
@@ -62,7 +71,8 @@ public partial class App : Application
         monitor.SessionUpdated += _ => dldsr.OnRobloxState(monitor.IsRobloxRunning);
         monitor.Start();
 
-        var prep = new FreeStyleLaunchPrep(env, config, reshade, dldsr);
+        var overlay = new OverlayController(reshade);
+        var prep = new FreeStyleLaunchPrep(env, config, reshade, dldsr, overlay);
 
         Task LaunchAsync(string? uri, IProgress<(string Status, double Progress)> progress) =>
             RobloxBootstrapperRunner.LaunchAsync(env, policy, config, uri, progress, preLaunchHook: prep.PrepareAsync);
@@ -71,7 +81,7 @@ public partial class App : Application
         {
             if (_settingsWindow is null)
             {
-                _settingsWindow = new MainWindow(env, policy, config, reshade, monitor, prep, dldsr);
+                _settingsWindow = new MainWindow(env, policy, config, reshade, monitor, prep, dldsr, overlay);
                 _settingsWindow.Closed += (_, _) => _settingsWindow = null;
                 _settingsWindow.Show();
             }

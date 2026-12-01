@@ -343,26 +343,34 @@ try
 
         File.WriteAllBytes(reshade.DllCachePath, extractedDll!);
         reshade.Settings.DllSha256 = Convert.ToHexString(SHA256.HashData(extractedDll!));
-        Directory.CreateDirectory(reshade.ShadersDirectory);
-        File.WriteAllText(Path.Combine(reshade.ShadersDirectory, "LumaSharpen.fx"), "// fx");
-        File.WriteAllText(Path.Combine(reshade.ShadersDirectory, "Vibrance.fx"), "// fx");
+        Directory.CreateDirectory(Path.Combine(reshade.ShadersDirectory, "SweetFX"));
+        File.WriteAllText(Path.Combine(reshade.ShadersDirectory, "SweetFX", "CAS.fx"), "uniform float Sharpening;\ntechnique ContrastAdaptiveSharpen\n{\n}\n");
+        File.WriteAllText(Path.Combine(reshade.ShadersDirectory, "SweetFX", "Vibrance.fx"), "technique Vibrance { }\n");
+        Assert(reshade.IsOverlayReady, "Com DLL e efeitos (inclusive em subpastas), o overlay fica pronto.");
 
-        var custom = reshade.CreateCustomPreset(new[] { "Vibrance.fx", "LumaSharpen.fx", "NaoExiste.fx" });
+        var custom = reshade.CreateCustomPreset(new[] { "Vibrance.fx", "CAS.fx", "NaoExiste.fx" });
         var customText = File.ReadAllText(Path.Combine(reshade.PresetsDirectory, custom));
-        Assert(customText.Contains("Techniques=Vibrance@Vibrance.fx,LumaSharpen@LumaSharpen.fx"), "Preset personalizado deve listar só shaders instalados, na ordem.");
+        Assert(customText.Contains("Techniques=Vibrance@Vibrance.fx,ContrastAdaptiveSharpen@CAS.fx"),
+            "Preset personalizado deve usar o nome real da técnica (CAS.fx -> ContrastAdaptiveSharpen), só shaders instalados, na ordem.");
         Assert(reshade.Settings.PresetFileName == ReShadeManager.CustomPresetFileName, "Preset criado deve ficar selecionado.");
 
+        // Overlay: nada vai para a pasta do Roblox; o dxgi.dll de versões antigas é limpo.
         var freeVersionDir = freeEnv.GetVersionDirectory("version-reshadetest");
         Directory.CreateDirectory(freeVersionDir);
+        File.WriteAllBytes(Path.Combine(freeVersionDir, ReShadeManager.ProxyDllName), extractedDll!);
+        File.WriteAllText(Path.Combine(freeVersionDir, ReShadeManager.IniFileName), "[GENERAL]");
         reshade.SetEnabled(true);
         reshade.PreLaunchAsync(freeVersionDir).GetAwaiter().GetResult();
-        Assert(File.ReadAllBytes(Path.Combine(freeVersionDir, ReShadeManager.ProxyDllName)).SequenceEqual(fakeDll), "ReShade deve ser instalado como dxgi.dll na versão FreeStyle.");
-        var ini = File.ReadAllText(Path.Combine(freeVersionDir, ReShadeManager.IniFileName));
+        Assert(!File.Exists(Path.Combine(freeVersionDir, ReShadeManager.ProxyDllName)) && !File.Exists(Path.Combine(freeVersionDir, ReShadeManager.IniFileName)),
+            "Com o overlay, o ReShade nunca fica na pasta do Roblox (dxgi.dll antigo removido).");
+        var ini = File.ReadAllText(reshade.OverlayIniPath);
         Assert(ini.Contains("EffectSearchPaths=" + reshade.ShadersDirectory) && ini.Contains("PresetPath=" + Path.Combine(reshade.PresetsDirectory, custom)),
-            "ReShade.ini deve apontar para shaders e preset da pasta isolada.");
+            "ReShade.ini do overlay deve apontar para os efeitos e o preset da pasta isolada.");
+        Assert(ini.Contains("PerformanceMode=1") && ini.Contains("SkipLoadingDisabledEffects=1"), "ReShade do overlay em modo de desempenho.");
+        Assert(reshade.OverlayIniPath.StartsWith(freeEnv.RootDirectory, StringComparison.OrdinalIgnoreCase), "ReShade.ini do overlay fica na pasta do FreeStyle.");
 
         var importSrc = Path.Combine(tempBase, "meu preset.ini");
-        File.WriteAllText(importSrc, "Techniques=LumaSharpen@LumaSharpen.fx\n");
+        File.WriteAllText(importSrc, "Techniques=Vibrance@Vibrance.fx\n");
         Assert(reshade.ImportPreset(importSrc) == "meu preset.ini", "Importar preset deve copiar e selecionar.");
         var badSrc = Path.Combine(tempBase, "nao-e-preset.ini");
         File.WriteAllText(badSrc, "qualquer coisa");
@@ -371,22 +379,69 @@ try
         Assert(rejected, "Arquivo sem Techniques= não pode ser importado como preset.");
 
         bool outsideBlocked = false;
-        try { reshade.ApplyToVersion(leaguesVersionDir); } catch (InvalidOperationException) { outsideBlocked = true; }
-        Assert(outsideBlocked && !File.Exists(Path.Combine(leaguesVersionDir, "dxgi.dll")),
-            "O ReShade do FreeStyle nunca pode ser aplicado fora das versões do FreeStyle (ex.: pasta da Leagues).");
+        File.WriteAllText(Path.Combine(leaguesVersionDir, "dxgi.dll"), "nao-e-nosso");
+        try { reshade.RemoveFromVersion(leaguesVersionDir); } catch (InvalidOperationException) { outsideBlocked = true; }
+        Assert(outsideBlocked && File.Exists(Path.Combine(leaguesVersionDir, "dxgi.dll")),
+            "O ReShade do FreeStyle nunca mexe fora das versões do FreeStyle (ex.: pasta da Leagues).");
+        File.Delete(Path.Combine(leaguesVersionDir, "dxgi.dll"));
 
-        reshade.SetEnabled(false);
-        reshade.PreLaunchAsync(freeVersionDir).GetAwaiter().GetResult();
-        Assert(!File.Exists(Path.Combine(freeVersionDir, ReShadeManager.ProxyDllName)) && !File.Exists(Path.Combine(freeVersionDir, ReShadeManager.IniFileName)),
-            "Desativar deve remover dxgi.dll e ReShade.ini da versão.");
-
-        reshade.SetEnabled(true);
-        reshade.ApplyToVersion(freeVersionDir);
         reshade.Uninstall();
-        Assert(!File.Exists(Path.Combine(freeVersionDir, ReShadeManager.ProxyDllName)) && !reshade.IsDllReady && !reshade.Settings.Enabled,
-            "Desinstalar deve limpar versões, DLL e desativar.");
+        Assert(!reshade.IsDllReady && !reshade.Settings.Enabled && !reshade.AreShadersReady, "Desinstalar apaga DLL e efeitos e desativa.");
         Assert(reshade.ListPresetFiles().Contains("meu preset.ini"), "Desinstalar mantém os presets do usuário.");
     }
+
+    // 16b. Presets prontos só usam efeitos dos pacotes oficiais baixados (padrão, SweetFX e prod80)
+    using (var reshade = new ReShadeManager(freeEnv))
+    {
+        Assert(ReShadeManager.ShaderPackages.Count == 3 && ReShadeManager.ShaderPackages.All(p => p.Url.StartsWith("https://github.com/", StringComparison.Ordinal)),
+            "Três pacotes oficiais de efeitos, baixados do GitHub.");
+        var knownEffects = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "CAS.fx", "Vibrance.fx", "Curves.fx", "Tonemap.fx", "Vignette.fx",
+            "PD80_01A_RT_Correct_Contrast.fx", "PD80_02_Bloom.fx", "PD80_04_Color_Temperature.fx"
+        };
+        foreach (var preset in reshade.ListPresetFiles().Where(n => n.StartsWith("PilotStrap - ", StringComparison.Ordinal) && n != ReShadeManager.CustomPresetFileName))
+        {
+            var text = File.ReadAllText(Path.Combine(reshade.PresetsDirectory, preset));
+            var techniquesLine = text.Split('\n').First(l => l.StartsWith("Techniques=", StringComparison.Ordinal));
+            foreach (var entry in techniquesLine["Techniques=".Length..].Trim().Split(','))
+            {
+                Assert(knownEffects.Contains(entry.Split('@')[1]), $"Preset {preset} usa {entry}, fora dos pacotes baixados.");
+            }
+        }
+
+        Assert(File.ReadAllText(Path.Combine(reshade.PresetsDirectory, ReShadeManager.DefaultPresetFileName)).Contains("ContrastAdaptiveSharpen@CAS.fx"),
+            "Preset padrão é o leve (CAS + Vibrance).");
+    }
+
+    // 16c. Overlay: escolha da janela do Roblox, recorte da área de jogo e bloqueio da Leagues (sem tela)
+    var robloxWindow = PilotStrap.FreeStyle.Overlay.OverlayTargeting.PickRobloxWindow(new[]
+    {
+        new PilotStrap.FreeStyle.Overlay.WindowCandidate(11, "RobloxPlayerBeta", true, true, "tool", new PilotStrap.FreeStyle.Overlay.ScreenRect(0, 0, 3000, 3000)),
+        new PilotStrap.FreeStyle.Overlay.WindowCandidate(22, "RobloxPlayerBeta", true, false, "Roblox", new PilotStrap.FreeStyle.Overlay.ScreenRect(0, 0, 1920, 1080)),
+        new PilotStrap.FreeStyle.Overlay.WindowCandidate(33, "RobloxPlayerBeta", false, false, "oculta", new PilotStrap.FreeStyle.Overlay.ScreenRect(0, 0, 2560, 1440)),
+        new PilotStrap.FreeStyle.Overlay.WindowCandidate(44, "notepad", true, false, "Bloco", new PilotStrap.FreeStyle.Overlay.ScreenRect(0, 0, 2560, 1440))
+    });
+    Assert(robloxWindow == 22, "Overlay escolhe a janela principal visível do Roblox Player.");
+
+    var crop = PilotStrap.FreeStyle.Overlay.OverlayTargeting.ComputeCrop(
+        new PilotStrap.FreeStyle.Overlay.ScreenRect(100, 50, 1380, 800), new PilotStrap.FreeStyle.Overlay.ScreenRect(108, 81, 1372, 792), 1280, 750);
+    Assert(crop == new PilotStrap.FreeStyle.Overlay.ScreenRect(8, 31, 1272, 742), $"Recorte tira a barra de título e as bordas (obtido {crop}).");
+    var fullscreen = PilotStrap.FreeStyle.Overlay.OverlayTargeting.ComputeCrop(
+        new PilotStrap.FreeStyle.Overlay.ScreenRect(0, 0, 1920, 1080), new PilotStrap.FreeStyle.Overlay.ScreenRect(0, 0, 1920, 1080), 1920, 1080);
+    Assert(fullscreen == new PilotStrap.FreeStyle.Overlay.ScreenRect(0, 0, 1920, 1080), "Tela cheia: recorte é o frame inteiro.");
+    var clamped = PilotStrap.FreeStyle.Overlay.OverlayTargeting.ComputeCrop(
+        new PilotStrap.FreeStyle.Overlay.ScreenRect(0, 0, 800, 600), new PilotStrap.FreeStyle.Overlay.ScreenRect(0, 0, 1920, 1080), 800, 600);
+    Assert(clamped.Right <= 800 && clamped.Bottom <= 600, "Recorte nunca passa do tamanho do frame.");
+
+    Assert(PilotStrap.FreeStyle.Overlay.OverlayTargeting.IsLeaguesClientPath(@"C:\Users\x\AppData\Local\PilotStrapLeagues\Versions\v\RobloxPlayerBeta.exe")
+           && !PilotStrap.FreeStyle.Overlay.OverlayTargeting.IsLeaguesClientPath(@"C:\Users\x\AppData\Local\PilotStrapFreeStyle\Versions\v\RobloxPlayerBeta.exe"),
+        "O overlay se recusa a rodar sobre o Roblox aberto pela Leagues.");
+    Assert(PilotStrap.FreeStyle.Overlay.OverlayTargeting.ShouldShow(true, false, true, false)
+           && !PilotStrap.FreeStyle.Overlay.OverlayTargeting.ShouldShow(true, false, false, false)
+           && !PilotStrap.FreeStyle.Overlay.OverlayTargeting.ShouldShow(true, true, true, false)
+           && PilotStrap.FreeStyle.Overlay.OverlayTargeting.ShouldShow(true, false, false, true),
+        "Overlay só aparece com o Roblox em primeiro plano (ou com o menu aberto) e nunca minimizado.");
 
     // 16. Shaders: pacote no formato do GitHub (reshade-shaders-slim/Shaders, /Textures)
     using (var reshade = new ReShadeManager(freeEnv))
@@ -403,6 +458,34 @@ try
         reshade.InstallShaderPackage(shaderZip.ToArray());
         Assert(reshade.ListShaderFiles().SequenceEqual(new[] { "FXAA.fx" }), "Shaders devem ser instalados a partir da pasta Shaders do pacote.");
         Assert(File.Exists(Path.Combine(reshade.TexturesDirectory, "noise.png")), "Texturas devem ser instaladas.");
+
+        // Vários pacotes oficiais de uma vez (SweetFX traz os efeitos numa subpasta) são mesclados.
+        static byte[] Package(params (string Path, string Content)[] files)
+        {
+            using var ms = new MemoryStream();
+            using (var archive = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                foreach (var (path, content) in files)
+                {
+                    using var w = new StreamWriter(archive.CreateEntry(path).Open());
+                    w.Write(content);
+                }
+            }
+
+            return ms.ToArray();
+        }
+
+        reshade.InstallShaderPackages(new[]
+        {
+            Package(("reshade-shaders-slim/Shaders/ReShade.fxh", "//"), ("reshade-shaders-slim/Shaders/Deband.fx", "technique Deband {}")),
+            Package(("SweetFX-master/Shaders/SweetFX/CAS.fx", "technique ContrastAdaptiveSharpen {}"), ("SweetFX-master/Textures/lut.png", "png")),
+            Package(("prod80-ReShade-Repository-master/Shaders/PD80_02_Bloom.fx", "technique prod80_02_Bloom {}"))
+        });
+        Assert(reshade.ListShaderFiles().SequenceEqual(new[] { "CAS.fx", "Deband.fx", "PD80_02_Bloom.fx" }, StringComparer.OrdinalIgnoreCase),
+            $"Os três pacotes devem ser mesclados (obtido: {string.Join(", ", reshade.ListShaderFiles())}).");
+        Assert(File.Exists(Path.Combine(reshade.ShadersDirectory, "SweetFX", "CAS.fx")) && File.Exists(Path.Combine(reshade.TexturesDirectory, "lut.png")),
+            "Subpastas e texturas dos pacotes são preservadas.");
+        Assert(reshade.TechniqueNameOf("PD80_02_Bloom.fx") == "prod80_02_Bloom", "Nome da técnica lido do .fx.");
     }
 
     // 18. Discord RPC: jogo em destaque + strap em uso (state, ícone grande e ícone pequeno)
