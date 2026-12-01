@@ -11,7 +11,7 @@ namespace PilotStrap.FreeStyle.Policy;
 public sealed class FreeStyleEditionPolicy : IEditionPolicy
 {
     public EditionKind Edition => EditionKind.FreeStyle;
-    public string EditionDisplayName => "PilotStrap FreeStyle (Mango Inc / Pilot Store)";
+    public string EditionDisplayName => "PilotStrap FreeStyle (dead pilot)";
     public string IsolatedFolderName => "PilotStrapFreeStyle";
     public int MaxAllowedFps => 1000;
     public bool IsStrictLeagueMode => false;

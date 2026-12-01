@@ -12,14 +12,14 @@
     <ApplicationIcon>Assets\freestyle.ico</ApplicationIcon>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-    <Company>Mango Inc / Pilot Store</Company>
+    <Company>dead pilot</Company>
     <Product>PilotStrap — FreeStyle Edition</Product>
     <FileDescription>PilotStrap Unlocked Roblox Bootstrapper (FreeStyle Edition)</FileDescription>
     <AssemblyTitle>PilotStrap Unlocked Roblox Bootstrapper (FreeStyle Edition)</AssemblyTitle>
     <Description>PilotStrap Unlocked Roblox Bootstrapper (FreeStyle Edition)</Description>
-    <Authors>Augusto (Mango Inc / Pilot Store)</Authors>
-    <Copyright>Copyright © 2026 Mango Inc / Pilot Store</Copyright>
-    <Version>1.4.0</Version>
+    <Authors>Augusto (dead pilot)</Authors>
+    <Copyright>Copyright © 2026 dead pilot</Copyright>
+    <Version>1.5.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets\freestyle.ico" />

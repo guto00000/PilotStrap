@@ -3,6 +3,8 @@
 </p>
 
 # PilotStrap — dead Pilot 
+Um projeto do estúdio **dead pilot** · [dead-pilot.org](https://dead-pilot.org) *(o site ainda está em construção)*
+
 Bootstrapper open-source de Roblox em C# (.NET 8 / WPF), projetado com dois executáveis independentes, isolamento total de diretórios e foco em transparência para auditoria de ligas competitivas (como **Azure Latch**).
 
 <p align="center">
@@ -14,13 +16,13 @@ Bootstrapper open-source de Roblox em C# (.NET 8 / WPF), projetado com dois exec
   <a href="LICENSE">Licença MIT</a>
 </p>
 
-> **About (English):** PilotStrap is an open-source (MIT) Roblox bootstrapper for Windows written in C# / .NET 8 / WPF. It downloads the official Roblox client from Roblox's own CDN (MD5-verified), applies graphics presets and FastFlags through the officially supported `ClientAppSettings.json`, shows the current game on Discord Rich Presence and keeps a local "continue playing" list. It ships as two separate executables: **Leagues** (hard-coded 240 FPS cap and other locks, auditable for competitive "PC checks", blocks any ReShade/proxy DLL) and **FreeStyle** (unlocked FPS for casual play, optional official ReShade). It does **not** read or write game memory, inject code into the Roblox process, hook it, or bypass Roblox's anti-cheat (Hyperion). PilotStrap is not affiliated with Roblox Corporation or Discord.
+> **About (English):** PilotStrap is an open-source (MIT) Roblox bootstrapper for Windows written in C# / .NET 8 / WPF. It downloads the official Roblox client from Roblox's own CDN (MD5-verified), applies graphics presets and FastFlags through the officially supported `ClientAppSettings.json`, shows the current game on Discord Rich Presence and keeps a local "continue playing" list. It ships as two separate executables: **Leagues** (hard-coded 240 FPS cap and other locks, auditable for competitive "PC checks", blocks any ReShade/proxy DLL) and **FreeStyle** (unlocked FPS for casual play, optional official ReShade). It does **not** read or write game memory, inject code into the Roblox process, hook it, or bypass Roblox's anti-cheat (Hyperion). PilotStrap is made by the **dead pilot** studio ([dead-pilot.org](https://dead-pilot.org)) and is not affiliated with Roblox Corporation or Discord.
 
 ## Download e verificação
 
 1. Baixe a edição que você quer. São executáveis únicos (`win-x64`, self-contained): não precisam de instalação nem do .NET instalado.
-   - **FreeStyle** (Roblox normal / treino): [última release](https://github.com/guto00000/PilotStrap/releases/latest) → `PilotStrap-FreeStyle.exe` (v1.4.0).
-   - **Leagues** (ligas / PC Check): [release v1.3.0](https://github.com/guto00000/PilotStrap/releases/tag/v1.3.0) → `PilotStrap-Leagues.exe`. A Leagues está congelada enquanto passa por análise, então ela não sai nas releases novas do FreeStyle.
+   - **FreeStyle** (Roblox normal / treino): [última release](https://github.com/guto00000/PilotStrap/releases/latest) → `PilotStrap-FreeStyle.exe` (v1.5.0).
+   - **Leagues** (ligas / PC Check): [release v1.3.0](https://github.com/guto00000/PilotStrap/releases/tag/v1.3.0) → `PilotStrap-Leagues.exe`. A Leagues está congelada enquanto passa por análise, então ela não sai nas releases novas do FreeStyle (e o `.exe` dela ainda traz o nome antigo do estúdio nos metadados).
 2. Confira o SHA-256 com o [`SHA256SUMS.txt`](SHA256SUMS.txt) da release:
    ```powershell
    Get-FileHash .\PilotStrap-Leagues.exe -Algorithm SHA256
@@ -118,6 +120,8 @@ A pasta `/web` (`index.html`, `styles.css`, `app.js`) contém um catálogo respo
 
 ## 5. Build e Testes
 
+> 🧠 **Conselho sábio do estúdio:** *"C é uma língua do mal. C# e outros derivados são o inferno, por isso o uso do Claude."* — dead pilot
+
 Requer o .NET SDK 8 ou superior.
 
 ```powershell
@@ -136,7 +140,7 @@ dotnet publish src\PilotStrap.FreeStyle\PilotStrap.FreeStyle.csproj -c Release -
 
 O workflow [`.github/workflows/build.yml`](.github/workflows/build.yml) gera os binários oficiais de forma verificável, direto deste repositório:
 
-- **Push / pull request na `main`**: restore, build, suíte de auditoria, publish das duas edições (single-file, self-contained, `win-x64`), conferência dos metadados (`Mango Inc / Pilot Store` + versão) e artefato `PilotStrap-<versão>-unsigned` com os dois `.exe` e o `SHA256SUMS.txt`.
+- **Push / pull request na `main`**: restore, build, suíte de auditoria, publish das duas edições (single-file, self-contained, `win-x64`), conferência dos metadados de cada edição (estúdio e versão do próprio `.csproj`) e artefato `PilotStrap-<versão>-unsigned` com os dois `.exe` e o `SHA256SUMS.txt`.
 - **Tag `v<versão>`** (precisa bater com o `<Version>` dos `.csproj`): faz o mesmo e cria uma release em **rascunho** com os `.exe`, para revisar e publicar à mão.
 - **Assinatura**: o job *Assinatura (SignPath Foundation)* liga sozinho quando o repositório tiver a variável `SIGNPATH_ORGANIZATION_ID` e o segredo `SIGNPATH_API_TOKEN` (*Settings › Secrets and variables › Actions*). Os slugs podem ser ajustados com as variáveis `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG` e `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG`. Cada pedido de assinatura é aprovado manualmente na SignPath.
 
@@ -195,7 +199,7 @@ Only artifacts built from the source code in this repository are signed, and eve
 
 ## Licença e avisos
 
-- Código sob a [licença MIT](LICENSE) © 2026 Mango Inc / Pilot Store.
+- Código sob a [licença MIT](LICENSE) © 2026 dead pilot ([dead-pilot.org](https://dead-pilot.org)).
 - Interface Fluent com [WPF-UI](https://github.com/lepoco/wpfui) © Leszek Pomianowski e colaboradores, licença MIT (a mesma base de controles usada por outros bootstrappers como o Voidstrap; nenhum código do Voidstrap é incluído).
 - Overlay com [Vortice](https://github.com/amerkoleci/Vortice.Windows) © Amer Koleci (MIT); a ideia do overlay sem injeção vem do [Unishade](https://github.com/OMouta/Unishade) © OMouta (MIT) — nenhum código dele é incluído.
 - ReShade © crosire, [BSD 3-Clause](https://github.com/crosire/reshade/blob/main/LICENSE.md) — baixado sob demanda, não incluído nos binários. Efeitos SweetFX © CeeJay.dk e prod80 © prod80 (MIT), também baixados sob demanda.

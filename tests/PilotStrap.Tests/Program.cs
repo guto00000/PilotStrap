@@ -681,18 +681,19 @@ try
     Assert(PilotStrap.FreeStyle.Graphics.NvidiaTools.IsRtx("NVIDIA GeForce RTX 4060") && !PilotStrap.FreeStyle.Graphics.NvidiaTools.IsRtx("NVIDIA GeForce GTX 1660")
            && !PilotStrap.FreeStyle.Graphics.NvidiaTools.IsNvidia("AMD Radeon RX 7600"), "Detecção de placa NVIDIA/RTX pelo nome.");
 
-    // 17. Metadados de versão dos executáveis (Mango Inc / Pilot Store)
-    // Leagues e Core congelados em 1.3.0 (em análise); o FreeStyle segue a própria versão.
-    foreach (var (asm, expectedVersion) in new[]
+    // 17. Metadados de versão dos executáveis (estúdio e versão de cada edição)
+    // Leagues e Core congelados em 1.3.0 com o nome antigo do estúdio (em análise); o FreeStyle já é "dead pilot".
+    const string LegacyStudio = "Mango Inc / Pilot Store";
+    foreach (var (asm, expectedVersion, studio) in new[]
              {
-                 (typeof(LeaguesHardcodedPolicy).Assembly, "1.3.0"),
-                 (typeof(SafeZipExtractor).Assembly, "1.3.0"),
-                 (typeof(FreeStyleEditionPolicy).Assembly, "1.4.0")
+                 (typeof(LeaguesHardcodedPolicy).Assembly, "1.3.0", LegacyStudio),
+                 (typeof(SafeZipExtractor).Assembly, "1.3.0", LegacyStudio),
+                 (typeof(FreeStyleEditionPolicy).Assembly, "1.5.0", "dead pilot")
              })
     {
         var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(asm.Location);
-        Assert(info.CompanyName == "Mango Inc / Pilot Store", $"CompanyName de {asm.GetName().Name} deve ser Mango Inc / Pilot Store (obtido '{info.CompanyName}').");
-        Assert(info.LegalCopyright?.Contains("Mango Inc / Pilot Store") == true, $"Copyright de {asm.GetName().Name} deve citar Mango Inc / Pilot Store.");
+        Assert(info.CompanyName == studio, $"CompanyName de {asm.GetName().Name} deve ser {studio} (obtido '{info.CompanyName}').");
+        Assert(info.LegalCopyright?.Contains(studio) == true, $"Copyright de {asm.GetName().Name} deve citar {studio}.");
         Assert(info.FileVersion?.StartsWith(expectedVersion) == true, $"FileVersion de {asm.GetName().Name} deve ser {expectedVersion} (obtido '{info.FileVersion}').");
     }
 

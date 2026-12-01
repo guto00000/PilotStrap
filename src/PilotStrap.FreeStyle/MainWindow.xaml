@@ -144,7 +144,7 @@
                     <TextBlock x:Name="PageIconText" Text="&#xE80F;" Style="{StaticResource PilotIconText}" FontSize="22" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,2,12,0" />
                     <StackPanel>
                         <TextBlock x:Name="PageTitleText" Text="Início" Style="{StaticResource PilotPageTitleText}" />
-                        <TextBlock Text="Mango Inc / Pilot Store • Edição Livre para Treinos e Monitores 300Hz+" Style="{StaticResource PilotPageSubtitleText}" />
+                        <TextBlock Text="dead pilot • Edição Livre para Treinos e Monitores 300Hz+" Style="{StaticResource PilotPageSubtitleText}" />
                     </StackPanel>
                 </StackPanel>
 

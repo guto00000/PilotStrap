@@ -93,8 +93,9 @@ jobs:
           foreach ($exe in $exes) {
             [xml]$proj = Get-Content $editions[$exe]
             $expected = ($proj.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
+            $company = ($proj.Project.PropertyGroup | Where-Object { $_.Company } | Select-Object -First 1).Company
             $info = (Get-Item $exe).VersionInfo
-            if ($info.CompanyName -ne "Mango Inc / Pilot Store") { throw "$exe sem CompanyName correto." }
+            if ($info.CompanyName -ne $company) { throw "$exe com CompanyName '$($info.CompanyName)' (esperado '$company')." }
             if (-not $info.FileVersion.StartsWith($expected)) { throw "$exe com versão $($info.FileVersion) (esperado $expected)." }
             Write-Host "$((Split-Path $exe -Leaf)) | $($info.ProductName) | $($info.FileVersion)"
           }
