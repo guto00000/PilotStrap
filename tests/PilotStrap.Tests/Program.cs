@@ -469,6 +469,135 @@ try
     Assert(scanned[1].PlaceId == "222", "Ordem: mais recente primeiro.");
     Assert(RobloxActivityWatcher.ParseAllJoins("nada", "x", DateTimeOffset.UnixEpoch).Count == 0, "Sem entradas, lista vazia.");
 
+    // 22. FreeStyle: FPS liso (um único limite igual no FastFlag e no menu do Roblox)
+    var autoFps = new PilotStrap.FreeStyle.Performance.FreeStyleFpsSettings();
+    Assert(autoFps.Mode == PilotStrap.FreeStyle.Performance.FpsMode.Auto, "O padrão do FreeStyle deve ser o modo Automático (taxa do monitor).");
+    Assert(PilotStrap.FreeStyle.Performance.FpsPlanner.ResolveTarget(autoFps, 165) == 165, "Automático deve usar a taxa do monitor.");
+    Assert(PilotStrap.FreeStyle.Performance.FpsPlanner.ResolveTarget(autoFps, 59) == 60, "59 Hz (59,94) deve virar 60.");
+    Assert(PilotStrap.FreeStyle.Performance.FpsPlanner.ResolveTarget(autoFps, 143) == 144, "143 Hz deve virar 144.");
+    Assert(PilotStrap.FreeStyle.Performance.FpsPlanner.ResolveTarget(autoFps, 0) == PilotStrap.FreeStyle.Performance.FpsPlanner.FallbackRefreshRate,
+        "Sem leitura do monitor, usa o padrão seguro.");
+    Assert(PilotStrap.FreeStyle.Performance.FpsPlanner.ResolveTarget(
+               new PilotStrap.FreeStyle.Performance.FreeStyleFpsSettings { Mode = PilotStrap.FreeStyle.Performance.FpsMode.Fixed, FixedFps = 5000 }, 144) == 1000,
+        "FPS fixo é limitado a 1000.");
+    Assert(PilotStrap.FreeStyle.Performance.FpsPlanner.ResolveTarget(
+               new PilotStrap.FreeStyle.Performance.FreeStyleFpsSettings { Mode = PilotStrap.FreeStyle.Performance.FpsMode.Unlimited }, 144) == 9999,
+        "Sem limite usa 9999 (o 'sem limite' do menu do Roblox).");
+    var fpsChoices = PilotStrap.FreeStyle.Performance.FpsPlanner.BuildChoices(165);
+    Assert(fpsChoices[0].Mode == PilotStrap.FreeStyle.Performance.FpsMode.Auto && fpsChoices[0].Label.Contains("165"), "Primeira opção deve ser o Automático com a taxa do monitor.");
+    Assert(!fpsChoices.Any(c => c.Fps == 999), "A opção 999 (que causava oscilação com o menu) não deve existir.");
+
+    foreach (var (target, expected) in new[] { (165, "165"), (9999, "9999"), (0, "240") })
+    {
+        var fsReport = freeStylePolicy.SanitizeAndPersist(freeEnv, new LauncherConfig { SelectedPreset = GraphicsPreset.Performance, TargetFps = target });
+        var flags = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(freeEnv.StagingClientAppSettingsPath))!;
+        Assert(flags["DFIntTaskSchedulerTargetFps"] == expected && fsReport.EffectiveTargetFps.ToString() == expected,
+            $"FreeStyle com alvo {target} deve gravar DFIntTaskSchedulerTargetFps = {expected} (obtido {flags["DFIntTaskSchedulerTargetFps"]}).");
+    }
+
+    var fpsRoundTrip = new PilotStrap.FreeStyle.Performance.FreeStyleFpsSettings { Mode = PilotStrap.FreeStyle.Performance.FpsMode.Fixed, FixedFps = 144 };
+    PilotStrap.FreeStyle.Performance.FpsPlanner.Save(freeEnv, fpsRoundTrip);
+    var fpsLoaded = PilotStrap.FreeStyle.Performance.FpsPlanner.Load(freeEnv);
+    Assert(fpsLoaded.Mode == PilotStrap.FreeStyle.Performance.FpsMode.Fixed && fpsLoaded.FixedFps == 144, "Preferência de FPS deve persistir em Config\\fps.json.");
+
+    var gbsPath = Path.Combine(tempBase, "GlobalBasicSettings_13.xml");
+    File.WriteAllText(gbsPath, "<roblox><Item class=\"UserGameSettings\"><Properties><int name=\"FramerateCap\">240</int></Properties></Item></roblox>");
+    Assert(!PilotStrap.FreeStyle.Performance.FpsPlanner.EnsureMenuCap(165, syncEnabled: false, gbsPath) && File.ReadAllText(gbsPath).Contains(">240<"),
+        "Com a sincronização desligada, o limite do menu do Roblox não é alterado.");
+    Assert(PilotStrap.FreeStyle.Performance.FpsPlanner.EnsureMenuCap(9999, syncEnabled: true, gbsPath) && File.ReadAllText(gbsPath).Contains(">9999<"),
+        "Com a sincronização ligada, o limite do menu recebe o mesmo valor do FastFlag.");
+
+    // 23. FreeStyle: visuais só com FastFlags que o Roblox aceita (allowlist oficial)
+    foreach (var visualPreset in Enum.GetValues<PilotStrap.FreeStyle.Graphics.FreeStyleVisualPreset>())
+    {
+        var vflags = PilotStrap.FreeStyle.Graphics.FreeStyleVisualProfiles.GetFlags(visualPreset);
+        Assert(vflags.Count > 0, $"Visual {visualPreset} deve ter flags.");
+        foreach (var key in vflags.Keys)
+        {
+            Assert(PilotStrap.FreeStyle.Graphics.FreeStyleVisualProfiles.RobloxAllowedFlags.Contains(key),
+                $"Visual {visualPreset} usa {key}, que o Roblox ignora (fora da allowlist).");
+        }
+    }
+
+    Assert(PilotStrap.FreeStyle.Graphics.FreeStyleVisualProfiles.GetFlags(PilotStrap.FreeStyle.Graphics.FreeStyleVisualPreset.CinemaPlus)["FIntDebugForceMSAASamples"] == "8",
+        "Cinema ++ usa antialiasing 8x.");
+    Assert(PilotStrap.FreeStyle.Graphics.FreeStyleVisualProfiles.MenuQualityLevel(PilotStrap.FreeStyle.Graphics.FreeStyleVisualPreset.CinemaPlus) == 10
+           && PilotStrap.FreeStyle.Graphics.FreeStyleVisualProfiles.MenuQualityLevel(PilotStrap.FreeStyle.Graphics.FreeStyleVisualPreset.Performance) is null,
+        "Cinema/Cinema ++ sobem a qualidade do menu para 10; Performance não mexe na do jogador.");
+    Assert(PilotStrap.FreeStyle.Graphics.FreeStyleVisualProfiles.FromCorePreset(GraphicsPreset.Cinema2) == PilotStrap.FreeStyle.Graphics.FreeStyleVisualPreset.Cinema,
+        "Preset antigo Cinema 2 migra para Cinema.");
+
+    var ignoredEnv = new IsolatedEnvironment("PilotStrapFreeStyleAllowlistTest", tempBase);
+    PilotStrap.FreeStyle.Graphics.FreeStyleVisualProfiles.Save(ignoredEnv,
+        new PilotStrap.FreeStyle.Graphics.FreeStyleVisualSettings { Preset = PilotStrap.FreeStyle.Graphics.FreeStyleVisualPreset.CinemaPlus });
+    var ignoredCfg = new LauncherConfig { TargetFps = 165 };
+    ignoredCfg.UserCustomFlags["FFlagDebugSkyGray"] = "True";
+    ignoredCfg.UserCustomFlags["FFlagDisablePostFx"] = "True";
+    var allowReport = freeStylePolicy.SanitizeAndPersist(ignoredEnv, ignoredCfg);
+    var allowFlags = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(ignoredEnv.StagingClientAppSettingsPath))!;
+    Assert(allowFlags["FFlagDebugSkyGray"] == "True" && !allowFlags.ContainsKey("FFlagDisablePostFx"),
+        "Flags aceitas pelo Roblox entram; as ignoradas são descartadas.");
+    Assert(allowReport.RemovedBlacklistedFlags.Any(f => f.StartsWith("FFlagDisablePostFx")), "Flag ignorada deve aparecer no relatório.");
+    Assert(allowFlags["FIntDebugForceMSAASamples"] == "8", "O visual salvo (Cinema ++) deve ser usado pela política do FreeStyle.");
+
+    var qualityXml = Path.Combine(tempBase, "gbs_quality.xml");
+    File.WriteAllText(qualityXml, "<roblox><Item class=\"UserGameSettings\"><Properties><int name=\"GraphicsQualityLevel\">5</int><token name=\"SavedQualityLevel\">2</token></Properties></Item></roblox>");
+    Assert(PilotStrap.FreeStyle.Graphics.FreeStyleVisualProfiles.TrySetMenuQuality(10, qualityXml), "Qualidade do menu deve ser gravada.");
+    var qualityText = File.ReadAllText(qualityXml);
+    Assert(qualityText.Contains("<token name=\"SavedQualityLevel\">10</token>") && qualityText.Contains("<int name=\"GraphicsQualityLevel\">21</int>"),
+        "Qualidade 10 do menu = SavedQualityLevel 10 e GraphicsQualityLevel 21.");
+    Assert(File.Exists(qualityXml + ".bak"), "Backup do GlobalBasicSettings antes de mexer.");
+
+    // 24. DLDSR: detecção das resoluções do driver e sessão temporária (sem tocar na tela real)
+    var nativeMode = new PilotStrap.FreeStyle.Graphics.DisplayModeInfo(1920, 1080, 165);
+    var driverModes = new[]
+    {
+        new PilotStrap.FreeStyle.Graphics.DisplayModeInfo(1280, 720, 165),
+        nativeMode,
+        new PilotStrap.FreeStyle.Graphics.DisplayModeInfo(2560, 1440, 165),
+        new PilotStrap.FreeStyle.Graphics.DisplayModeInfo(2560, 1440, 60),
+        new PilotStrap.FreeStyle.Graphics.DisplayModeInfo(2880, 1620, 165),
+        new PilotStrap.FreeStyle.Graphics.DisplayModeInfo(2560, 1600, 165)
+    };
+    var superModes = PilotStrap.FreeStyle.Graphics.DisplayModes.FindSuperResolutionModes(driverModes, nativeMode);
+    Assert(superModes.Count == 2 && superModes[0].Width == 2560 && superModes[1].Width == 2880,
+        "DLDSR = resoluções maiores, mesma proporção e mesma taxa (2560×1440 e 2880×1620).");
+    Assert(PilotStrap.FreeStyle.Graphics.DisplayModes.PickDefault(superModes, nativeMode)!.Width == 2880, "Padrão do DLDSR é o fator 2,25x.");
+    Assert(superModes[1].Describe(nativeMode).Contains("2,25x"), "Rótulo do fator em português.");
+    Assert(PilotStrap.FreeStyle.Graphics.FreeStyleLaunchPrep.ResolveDldsrMode(
+               new PilotStrap.FreeStyle.Graphics.FreeStyleVisualSettings { DldsrWidth = 2560, DldsrHeight = 1440 }, driverModes, nativeMode)!.Width == 2560,
+        "A resolução DLDSR escolhida pelo jogador tem prioridade.");
+    Assert(PilotStrap.FreeStyle.Graphics.DisplayModes.FindSuperResolutionModes(new[] { nativeMode }, nativeMode).Count == 0,
+        "Sem DLDSR ligado no driver, nenhuma resolução extra.");
+
+    var applied = new List<string>();
+    var marker = Path.Combine(tempBase, "dldsr", "dldsr-active.json");
+    var session = new PilotStrap.FreeStyle.Graphics.DldsrSession(marker, m => { applied.Add($"apply {m.Width}"); return true; }, () => applied.Add("restore"));
+    Assert(session.Begin(superModes[1]) && session.IsActive && applied.SequenceEqual(new[] { "apply 2880" }), "Begin troca a resolução e cria o marcador.");
+    session.OnRobloxState(robloxRunning: false);
+    Assert(session.IsActive, "Antes do Roblox abrir (dentro do prazo), a resolução DLDSR fica.");
+    session.OnRobloxState(robloxRunning: true);
+    session.OnRobloxState(robloxRunning: false);
+    Assert(!session.IsActive && applied.Last() == "restore", "Quando o Roblox fecha, a resolução volta e o marcador some.");
+
+    var crashed = new PilotStrap.FreeStyle.Graphics.DldsrSession(marker, _ => true, () => applied.Add("restore-crash"));
+    crashed.Begin(superModes[0]);
+    var afterCrash = new PilotStrap.FreeStyle.Graphics.DldsrSession(marker, _ => true, () => applied.Add("restore-recovered"));
+    Assert(!afterCrash.RecoverIfNeeded(robloxRunning: true) && afterCrash.IsActive, "Com o Roblox aberto, a recuperação espera.");
+    Assert(afterCrash.RecoverIfNeeded(robloxRunning: false) && !afterCrash.IsActive && applied.Last() == "restore-recovered",
+        "Se o app caiu com DLDSR ligado, a próxima abertura restaura a resolução.");
+
+    var timeout = new PilotStrap.FreeStyle.Graphics.DldsrSession(marker, _ => true, () => applied.Add("restore-timeout")) { StartupGrace = TimeSpan.FromMinutes(3) };
+    timeout.Begin(superModes[0]);
+    timeout.OnRobloxState(robloxRunning: false, DateTimeOffset.UtcNow.AddMinutes(4));
+    Assert(!timeout.IsActive && applied.Last() == "restore-timeout", "Se o Roblox nunca abrir, a resolução volta depois do prazo.");
+
+    var failing = new PilotStrap.FreeStyle.Graphics.DldsrSession(Path.Combine(tempBase, "dldsr2", "m.json"), _ => false, () => applied.Add("x"));
+    Assert(!failing.Begin(superModes[0]) && !failing.IsActive, "Se o Windows recusar a resolução, nada fica pendente.");
+
+    Assert(PilotStrap.FreeStyle.Graphics.NvidiaTools.IsRtx("NVIDIA GeForce RTX 4060") && !PilotStrap.FreeStyle.Graphics.NvidiaTools.IsRtx("NVIDIA GeForce GTX 1660")
+           && !PilotStrap.FreeStyle.Graphics.NvidiaTools.IsNvidia("AMD Radeon RX 7600"), "Detecção de placa NVIDIA/RTX pelo nome.");
+
     // 17. Metadados de versão dos executáveis (Mango Inc / Pilot Store)
     foreach (var asm in new[] { typeof(LeaguesHardcodedPolicy).Assembly, typeof(FreeStyleEditionPolicy).Assembly, typeof(SafeZipExtractor).Assembly })
     {

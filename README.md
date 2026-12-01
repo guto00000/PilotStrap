@@ -34,6 +34,8 @@ Requisitos: Windows 10/11 x64.
 - **Discord Rich Presence** (app oficial *Pilot strap*): jogo atual, criador e ícone, o strap/edição em uso, cronômetro desde a entrada e botões *Entrar no Servidor* / *Página do Jogo*. Pode ser desligado. Application ID personalizado é opcional.
 - **Download do cliente** direto da CDN oficial do Roblox, com verificação MD5, gravação atômica (`.part`) e extração segura (`SafeZipExtractor`); o launch é recusado se a versão não estiver completa.
 - **ReShade** (somente FreeStyle, opcional).
+- **Visuais do FreeStyle** (Performance, Equilibrado, Cinema e **Cinema ++**) feitos só com as FastFlags que o Roblox ainda aceita localmente (lista oficial `DFStringAllowedPublicFlags`); flags fora da lista são descartadas e aparecem no relatório.
+- **RTX da NVIDIA** (somente FreeStyle): o Cinema ++ usa **DLDSR** (o Windows vai para uma resolução maior só enquanto o Roblox está aberto e volta sozinho depois) e a página tem atalhos para RTX Dynamic Vibrance e RTX HDR no NVIDIA App. Nada é injetado no Roblox. DLSS não é possível: o Roblox não implementa DLSS no motor.
 
 ## Tabela Rápida de Auditoria (PC Check — Leagues vs FreeStyle)
 
@@ -43,7 +45,7 @@ Requisitos: Windows 10/11 x64.
 | **Título da Janela** | `PilotStrap — LEAGUES EDITION` | `PilotStrap — FREESTYLE EDITION` |
 | **Paleta & Identificação Visual** | **Azul / Verde** (`leagues.ico`) + Selo `LEAGUES EDITION — PC CHECK COMPLIANT (240 FPS CAP)` | **Roxo / Vermelho** (`freestyle.ico`) + Marca d'Água fixa `FREESTYLE EDITION — NOT FOR ANY SERIUS GAME TYPE` |
 | **Diretório Isolado (`%localappdata%`)** | `%localappdata%\PilotStrapLeagues` | `%localappdata%\PilotStrapFreeStyle` |
-| **Trava de FPS (`DFIntTaskSchedulerTargetFps`)** | Hard-coded `<= 240` (`<= 0` ou `> 240` forçados para `240`) | Desbloqueado (`300+ FPS` para monitores 300Hz+) |
+| **Trava de FPS (`DFIntTaskSchedulerTargetFps`)** | Hard-coded `<= 240` (`<= 0` ou `> 240` forçados para `240`) | Desbloqueado: **Automático** (taxa do monitor, padrão), fixo de 60 a 540 ou sem limite; o mesmo valor vai para o FastFlag e para o limite do menu do Roblox |
 | **Trava de Framebuffer (`DFIntMaxFrameBufferSize`)** | Hard-coded `10` (imutável) | Padrão / Livre |
 | **MTU & Blacklist Física/Rede** | `DFIntConnectionMTUSize = 1492` + 11 categorias bloqueadas | Uso livre casual/treino (sem cheats/injeção) |
 | **Status no Discord Rich Presence** | Jogo atual + `Jogando via PilotStrap (LEAGUE)` | Jogo atual + `Jogando via PilotStrap (FREESTYLE)` |
@@ -140,8 +142,10 @@ O PilotStrap só grava dentro das suas pastas isoladas, com estas exceções:
 | O quê | Quando | Como desfazer |
 | :--- | :--- | :--- |
 | `HKCU\Software\Classes\roblox-player` e `HKCU\Software\Classes\roblox` (abrir links "Jogar" pelo PilotStrap) | **Só** ao clicar em *Registrar protocolos* na página Discord & Integrações | Reinstalar/abrir o Roblox oficial (ele registra os protocolos de volta) ou apagar essas chaves |
-| `%localappdata%\Roblox\GlobalBasicSettings_13.xml` (limite de FPS do menu do Roblox) | Ao iniciar o Roblox com *Sincronizar FramerateCap* ligado (padrão; pode ser desligado em Gráficos) | Mudar o limite de FPS no menu do Roblox ou desligar a opção |
+| `%localappdata%\Roblox\GlobalBasicSettings_13.xml` (limite de FPS do menu do Roblox, `FramerateCap`) | Ao iniciar o Roblox com a sincronização ligada (padrão; pode ser desligada em Gráficos). Leagues grava até 240; FreeStyle grava o mesmo valor do FastFlag (9999 = sem limite) para o FPS não oscilar | Mudar o limite de FPS no menu do Roblox ou desligar a opção |
 | `dxgi.dll` + `ReShade.ini` na pasta de versão do FreeStyle | **Só** se você ativar o ReShade (FreeStyle) | Desativar ou *Remover ReShade* na página do ReShade |
+| Qualidade gráfica do menu do Roblox (`SavedQualityLevel` / `GraphicsQualityLevel` no `GlobalBasicSettings_13.xml`) | **Só** com os visuais Cinema ou Cinema ++ do FreeStyle, ao iniciar o Roblox (vai para 10) | Mudar a qualidade no menu do Roblox ou escolher Performance/Equilibrado |
+| Resolução do Windows (DLDSR) | **Só** com o Cinema ++ e a opção DLDSR ligada, enquanto o Roblox estiver aberto. A troca não é salva no Windows | Volta sozinha quando o Roblox fecha; se o PilotStrap fechar no meio, volta na próxima abertura (ou reinicie o PC) |
 
 ## 7. Desinstalação
 

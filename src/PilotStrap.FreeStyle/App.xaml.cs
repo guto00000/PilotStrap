@@ -4,6 +4,8 @@ using PilotStrap.Core.Deployment;
 using PilotStrap.Core.Models;
 using PilotStrap.Core.Telemetry;
 using PilotStrap.Core.UI;
+using PilotStrap.FreeStyle.Graphics;
+using PilotStrap.FreeStyle.Performance;
 using PilotStrap.FreeStyle.Policy;
 using PilotStrap.FreeStyle.ReShade;
 
@@ -15,6 +17,7 @@ public partial class App : Application
 
     private PresenceMonitor? _monitor;
     private ReShadeManager? _reshade;
+    private DldsrSession? _dldsr;
     private MainWindow? _settingsWindow;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -29,10 +32,13 @@ public partial class App : Application
         var env = new IsolatedEnvironment(policy.IsolatedFolderName);
         var config = ClientAppSettingsManager.LoadConfig(env);
 
-        // Só aplica o padrão 360 quando não há valor válido salvo (respeita 144/240 escolhidos pelo usuário).
-        if (config.TargetFps <= 0)
+        // Limite de FPS único (Automático = taxa do monitor, padrão). O mesmo valor vai para o FastFlag e para o
+        // limite do menu do Roblox na hora do launch, para o FPS não ficar oscilando.
+        var fpsTarget = FpsPlanner.ResolveTarget(FpsPlanner.Load(env), MonitorInfo.GetPrimaryRefreshRate());
+        if (config.TargetFps != fpsTarget)
         {
-            config.TargetFps = 360;
+            config.TargetFps = fpsTarget;
+            ClientAppSettingsManager.SaveConfig(env, config);
         }
 
         policy.SanitizeAndPersist(env, config);
@@ -46,18 +52,26 @@ public partial class App : Application
         // Um único ReShade e um único monitor (Discord: strap + jogo, e o "Continuar jogando") para todas as janelas.
         _reshade = new ReShadeManager(env);
         _monitor = new PresenceMonitor(EditionKind.FreeStyle, config, new GameHistoryStore(env));
-        _monitor.Start();
         var reshade = _reshade;
         var monitor = _monitor;
 
+        // Cinema ++: a resolução DLDSR é temporária e volta quando o Roblox fecha (ou na próxima abertura, se cair).
+        _dldsr = new DldsrSession(System.IO.Path.Combine(env.ConfigDirectory, "dldsr-active.json"));
+        var dldsr = _dldsr;
+        dldsr.RecoverIfNeeded(RobloxActivityWatcher.IsPlayerRunning());
+        monitor.SessionUpdated += _ => dldsr.OnRobloxState(monitor.IsRobloxRunning);
+        monitor.Start();
+
+        var prep = new FreeStyleLaunchPrep(env, config, reshade, dldsr);
+
         Task LaunchAsync(string? uri, IProgress<(string Status, double Progress)> progress) =>
-            RobloxBootstrapperRunner.LaunchAsync(env, policy, config, uri, progress, preLaunchHook: reshade.PreLaunchAsync);
+            RobloxBootstrapperRunner.LaunchAsync(env, policy, config, uri, progress, preLaunchHook: prep.PrepareAsync);
 
         void OpenSettings(string? page)
         {
             if (_settingsWindow is null)
             {
-                _settingsWindow = new MainWindow(env, policy, config, reshade, monitor);
+                _settingsWindow = new MainWindow(env, policy, config, reshade, monitor, prep, dldsr);
                 _settingsWindow.Closed += (_, _) => _settingsWindow = null;
                 _settingsWindow.Show();
             }
@@ -91,6 +105,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _dldsr?.End();
         _monitor?.Dispose();
         _reshade?.Dispose();
         base.OnExit(e);

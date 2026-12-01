@@ -3,6 +3,8 @@ using System.Text.Json;
 using PilotStrap.Core.Configuration;
 using PilotStrap.Core.Models;
 using PilotStrap.Core.Telemetry;
+using PilotStrap.FreeStyle.Graphics;
+using PilotStrap.FreeStyle.Performance;
 
 namespace PilotStrap.FreeStyle.Policy;
 
@@ -30,22 +32,30 @@ public sealed class FreeStyleEditionPolicy : IEditionPolicy
             ExecutableSha256 = IntegrityHashAuditor.ComputeCurrentExecutableSha256()
         };
 
-        var merged = PresetProfiles.GetPresetFlags(config.SelectedPreset);
+        // Visual do FreeStyle: só FastFlags que o Roblox ainda aceita (allowlist oficial); o resto seria ignorado.
+        var visual = FreeStyleVisualProfiles.Load(environment, config.SelectedPreset);
+        var merged = FreeStyleVisualProfiles.GetFlags(visual.Preset);
 
-        foreach (var kv in config.UserCustomFlags)
+        foreach (var kv in config.UserCustomFlags.Concat(requestedFlags ?? new Dictionary<string, string>()))
         {
-            merged[kv.Key] = kv.Value;
-        }
-
-        if (requestedFlags is not null)
-        {
-            foreach (var kv in requestedFlags)
+            if (FreeStyleVisualProfiles.RobloxAllowedFlags.Contains(kv.Key))
             {
                 merged[kv.Key] = kv.Value;
             }
+            else
+            {
+                report.RemovedBlacklistedFlags.Add($"{kv.Key} (ignorada pelo Roblox)");
+            }
         }
 
-        int targetFps = config.TargetFps <= 0 ? 360 : Math.Clamp(config.TargetFps, 30, MaxAllowedFps);
+        // Mesmo número no FastFlag e no limite do menu do Roblox (FramerateCap): dois limites diferentes
+        // fazem o FPS oscilar. 9999 = "sem limite" nos dois.
+        int targetFps = config.TargetFps switch
+        {
+            FpsPlanner.UnlimitedCap => FpsPlanner.UnlimitedCap,
+            <= 0 => FpsPlanner.FallbackRefreshRate,
+            _ => Math.Clamp(config.TargetFps, FpsPlanner.MinFps, MaxAllowedFps)
+        };
         merged["DFIntTaskSchedulerTargetFps"] = targetFps.ToString();
 
         var finalJson = ClientAppSettingsManager.WriteFlagsToAllTargets(environment, merged);

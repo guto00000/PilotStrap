@@ -9,6 +9,8 @@ using PilotStrap.Core.Deployment;
 using PilotStrap.Core.Models;
 using PilotStrap.Core.Telemetry;
 using PilotStrap.Core.UI;
+using PilotStrap.FreeStyle.Graphics;
+using PilotStrap.FreeStyle.Performance;
 using PilotStrap.FreeStyle.Policy;
 using PilotStrap.FreeStyle.ReShade;
 
@@ -29,15 +31,25 @@ public partial class MainWindow : Window
     private readonly LauncherConfig _config;
     private readonly ReShadeManager _reshade;
     private readonly PresenceMonitor _monitor;
+    private readonly FreeStyleFpsSettings _fps;
+    private readonly FreeStyleVisualSettings _visual;
+    private readonly FreeStyleLaunchPrep _prep;
+    private readonly DldsrSession _dldsr;
+    private readonly string? _gpuName;
+    private bool _suppressRtxEvents;
+    private readonly int _monitorHz;
     private bool _isBusy;
     private bool _suppressReShadeEvents;
+    private bool _suppressFpsEvents;
 
     public MainWindow(
         IsolatedEnvironment env,
         FreeStyleEditionPolicy policy,
         LauncherConfig config,
         ReShadeManager reshade,
-        PresenceMonitor monitor)
+        PresenceMonitor monitor,
+        FreeStyleLaunchPrep prep,
+        DldsrSession dldsr)
     {
         InitializeComponent();
         _env = env;
@@ -45,6 +57,12 @@ public partial class MainWindow : Window
         _config = config;
         _reshade = reshade;
         _monitor = monitor;
+        _prep = prep;
+        _dldsr = dldsr;
+        _visual = FreeStyleVisualProfiles.Load(env, config.SelectedPreset);
+        _gpuName = NvidiaTools.GetPrimaryGpuName();
+        _fps = FpsPlanner.Load(env);
+        _monitorHz = FpsPlanner.NormalizeRefreshRate(MonitorInfo.GetPrimaryRefreshRate());
 
         PilotWindowChrome.Attach(this, RootGrid, MinButton, MaxButton, CloseButton);
 
@@ -53,7 +71,8 @@ public partial class MainWindow : Window
         GraySkyCheck.IsChecked = _config.UserCustomFlags.TryGetValue("FFlagDebugSkyGray", out var val)
                                  && string.Equals(val, "True", StringComparison.OrdinalIgnoreCase);
         DiscordAppIdBox.Text = _config.DiscordApplicationId ?? string.Empty;
-        SelectFpsItem(_config.TargetFps);
+        PopulateFpsChoices();
+        RefreshRtxUi();
 
         RefreshUiState();
         RefreshReShadeUi();
@@ -72,6 +91,7 @@ public partial class MainWindow : Window
             "graphics" => NavGraphics,
             "flags" => NavFlags,
             "reshade" => NavReShade,
+            "rtx" => NavRtx,
             "discord" => NavDiscord,
             "audit" => NavAudit,
             _ => NavHome
@@ -87,17 +107,66 @@ public partial class MainWindow : Window
         await _monitor.RefreshNowAsync();
     }
 
-    private void SelectFpsItem(int fps)
+    // ===================== FPS (um único limite, sem oscilar) =====================
+
+    private void PopulateFpsChoices()
     {
-        foreach (var item in FpsComboBox.Items.OfType<ComboBoxItem>())
+        _suppressFpsEvents = true;
+        try
         {
-            if (int.TryParse(item.Content?.ToString(), out int value) && value == fps)
-            {
-                FpsComboBox.SelectedItem = item;
-                return;
-            }
+            var choices = FpsPlanner.BuildChoices(_monitorHz);
+            FpsComboBox.ItemsSource = choices;
+            FpsComboBox.SelectedItem = choices.FirstOrDefault(c => c.Mode == _fps.Mode && (c.Mode != FpsMode.Fixed || c.Fps == _fps.FixedFps))
+                                       ?? choices[0];
+        }
+        finally
+        {
+            _suppressFpsEvents = false;
         }
     }
+
+    private string FpsShortLabel() => _fps.Mode switch
+    {
+        FpsMode.Unlimited => "Sem limite",
+        FpsMode.Fixed => $"{_fps.FixedFps} FPS",
+        _ => $"Automático ({_monitorHz} FPS)"
+    };
+
+    private string VisualShortLabel() => FreeStyleVisualProfiles.DisplayName(_visual.Preset);
+
+    /// <summary>Destaca o card do visual em uso e atualiza os ajustes rápidos do Início.</summary>
+    private void RefreshPresetAndQuickTiles()
+    {
+        var accent = (System.Windows.Media.Brush)FindResource("MangoGoldBrush");
+        var normal = (System.Windows.Media.Brush)FindResource("BorderSubtleBrush");
+        foreach (var (preset, card, button) in new[]
+                 {
+                     (FreeStyleVisualPreset.Performance, PresetPerformanceCard, PresetPerformanceButton),
+                     (FreeStyleVisualPreset.Balanced, PresetCinema1Card, PresetCinema1Button),
+                     (FreeStyleVisualPreset.Cinema, PresetCinema2Card, PresetCinema2Button),
+                     (FreeStyleVisualPreset.CinemaPlus, PresetCinemaPlusCard, PresetCinemaPlusButton)
+                 })
+        {
+            var active = _visual.Preset == preset;
+            card.BorderBrush = active ? accent : normal;
+            card.BorderThickness = new Thickness(active ? 2 : 1);
+            button.Content = active ? "✓ Em uso" : "Usar este";
+            button.IsEnabled = !active;
+        }
+
+        QuickFpsText.Text = FpsShortLabel();
+        QuickVisualText.Text = VisualShortLabel();
+        QuickReShadeText.Text = !_reshade.IsDllReady
+            ? "Não instalado"
+            : _reshade.Settings.Enabled
+                ? $"Ligado • {Path.GetFileNameWithoutExtension(_reshade.Settings.PresetFileName).Replace("PilotStrap - ", string.Empty)}"
+                : "Desligado";
+        FpsExplainText.Text = FpsPlanner.Describe(_fps, _monitorHz);
+    }
+
+    private void OnQuickFps(object sender, RoutedEventArgs e) => NavigateTo("graphics");
+    private void OnQuickVisual(object sender, RoutedEventArgs e) => NavigateTo("graphics");
+    private void OnQuickReShade(object sender, RoutedEventArgs e) => NavigateTo("reshade");
 
     private void SetBusyState(bool busy)
     {
@@ -276,6 +345,7 @@ public partial class MainWindow : Window
         SectionGraphics.Visibility = NavGraphics.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         SectionFlags.Visibility = NavFlags.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         SectionReShade.Visibility = NavReShade.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        SectionRtx.Visibility = NavRtx.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         SectionDiscord.Visibility = NavDiscord.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         SectionAudit.Visibility = NavAudit.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
 
@@ -292,11 +362,13 @@ public partial class MainWindow : Window
 
     private void RefreshUiState()
     {
-        ActivePresetLabel.Text = $"Ativo: {PresetProfiles.GetPresetDisplayName(_config.SelectedPreset)} • {_config.TargetFps} FPS";
+        ActivePresetLabel.Text = $"{VisualShortLabel()} • {FpsShortLabel()}";
         if (File.Exists(_env.StagingClientAppSettingsPath))
         {
             JsonPreviewBox.Text = File.ReadAllText(_env.StagingClientAppSettingsPath);
         }
+
+        RefreshPresetAndQuickTiles();
     }
 
     private void SaveAndApply()
@@ -308,40 +380,158 @@ public partial class MainWindow : Window
         RefreshUiState();
     }
 
-    private void OnSelectPerformance(object sender, RoutedEventArgs e)
+    private void SelectVisual(FreeStyleVisualPreset preset)
     {
-        _config.SelectedPreset = GraphicsPreset.Performance;
+        _visual.Preset = preset;
+        FreeStyleVisualProfiles.Save(_env, _visual);
+        _config.SelectedPreset = FreeStyleVisualProfiles.ToCorePreset(preset);
         SaveAndApply();
-        StatusText.Text = "Modo Performance aplicado (FreeStyle).";
+        RefreshRtxUi();
+
+        var extra = preset != FreeStyleVisualPreset.CinemaPlus
+            ? string.Empty
+            : !NvidiaTools.IsNvidia(_gpuName)
+                ? " Sem placa NVIDIA: o DLDSR fica de fora."
+                : _visual.UseDldsr && DldsrModeCombo.Items.Count > 0
+                    ? " O DLDSR liga quando o Roblox abrir."
+                    : " Ligue o DLDSR na página RTX da NVIDIA para a imagem ficar mais nítida.";
+        StatusText.Text = $"Visual {FreeStyleVisualProfiles.DisplayName(preset)} aplicado. Vale na próxima vez que o Roblox abrir.{extra}";
     }
 
-    private void OnSelectCinema1(object sender, RoutedEventArgs e)
+    private void OnSelectPerformance(object sender, RoutedEventArgs e) => SelectVisual(FreeStyleVisualPreset.Performance);
+    private void OnSelectCinema1(object sender, RoutedEventArgs e) => SelectVisual(FreeStyleVisualPreset.Balanced);
+    private void OnSelectCinema2(object sender, RoutedEventArgs e) => SelectVisual(FreeStyleVisualPreset.Cinema);
+    private void OnSelectCinemaPlus(object sender, RoutedEventArgs e) => SelectVisual(FreeStyleVisualPreset.CinemaPlus);
+
+    // ===================== RTX da NVIDIA (DLDSR + filtros do driver; nada é injetado) =====================
+
+    private sealed record DldsrChoice(string Label, DisplayModeInfo Mode)
     {
-        _config.SelectedPreset = GraphicsPreset.Cinema1;
-        SaveAndApply();
-        StatusText.Text = "Modo Cinema 1 aplicado (FreeStyle).";
+        public override string ToString() => Label;
     }
 
-    private void OnSelectCinema2(object sender, RoutedEventArgs e)
+    private void RefreshRtxUi()
     {
-        _config.SelectedPreset = GraphicsPreset.Cinema2;
-        SaveAndApply();
-        StatusText.Text = "Modo Cinema 2 aplicado (FreeStyle).";
+        _suppressRtxEvents = true;
+        try
+        {
+            var nvidia = NvidiaTools.IsNvidia(_gpuName);
+            GpuNameText.Text = string.IsNullOrWhiteSpace(_gpuName) ? "Placa de vídeo não identificada" : _gpuName;
+            GpuStatusText.Text = NvidiaTools.IsRtx(_gpuName)
+                ? "Placa RTX: DLDSR, RTX Dynamic Vibrance e RTX HDR disponíveis pelo driver da NVIDIA."
+                : nvidia
+                    ? "Placa NVIDIA sem RTX: o DLDSR precisa de uma RTX; o DSR comum ainda funciona."
+                    : "Esta página é para placas NVIDIA. Os visuais do PilotStrap continuam funcionando normalmente.";
+
+            var native = DisplayModes.GetCurrent();
+            var superModes = native is null || !nvidia
+                ? Array.Empty<DisplayModeInfo>()
+                : DisplayModes.FindSuperResolutionModes(DisplayModes.GetAll(), native);
+
+            // Se o DLDSR estiver ativo agora, a resolução "atual" já é a maior: mostra o estado em vez de recalcular.
+            var choices = superModes.Select(m => new DldsrChoice(m.Describe(native!), m)).ToList();
+            DldsrModeCombo.ItemsSource = choices;
+            var picked = native is null ? null : FreeStyleLaunchPrep.ResolveDldsrMode(_visual, superModes, native);
+            DldsrModeCombo.SelectedItem = choices.FirstOrDefault(c => c.Mode == picked);
+            DldsrModeCombo.IsEnabled = choices.Count > 0;
+            DldsrToggle.IsChecked = _visual.UseDldsr;
+
+            DldsrStatusText.Text = _dldsr.IsActive
+                ? "Ativo agora: o Windows está na resolução DLDSR e volta sozinho quando o Roblox fechar."
+                : !nvidia
+                    ? "Precisa de uma placa NVIDIA."
+                    : choices.Count == 0
+                        ? "Nenhuma resolução DLDSR ligada no driver ainda. Siga o passo \"Ligar o DLDSR no driver\" abaixo."
+                        : $"Disponível: {string.Join(", ", choices.Select(c => c.Label))}. Recomendado: 2,25x.";
+
+            var usingPlus = _visual.Preset == FreeStyleVisualPreset.CinemaPlus;
+            UseCinemaPlusLabel.Text = usingPlus ? "✓ Cinema ++ em uso" : "Usar Cinema ++";
+            UseCinemaPlusButton.IsEnabled = !usingPlus;
+        }
+        finally
+        {
+            _suppressRtxEvents = false;
+        }
     }
 
-    private void OnFpsChanged(object sender, SelectionChangedEventArgs e)
+    private void OnDldsrModeChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!IsLoaded || FpsComboBox.SelectedItem is not ComboBoxItem item)
+        if (_suppressRtxEvents || !IsLoaded || DldsrModeCombo.SelectedItem is not DldsrChoice choice)
         {
             return;
         }
 
-        if (int.TryParse(item.Content?.ToString(), out int fps))
+        _visual.DldsrWidth = choice.Mode.Width;
+        _visual.DldsrHeight = choice.Mode.Height;
+        FreeStyleVisualProfiles.Save(_env, _visual);
+        StatusText.Text = $"DLDSR do Cinema ++: {choice.Label}.";
+    }
+
+    private void OnDldsrToggleChanged(object sender, RoutedEventArgs e)
+    {
+        if (_suppressRtxEvents || !IsLoaded)
         {
-            _config.TargetFps = fps;
-            SaveAndApply();
-            StatusText.Text = $"Limite de FPS ajustado para {fps} FPS.";
+            return;
         }
+
+        _visual.UseDldsr = DldsrToggle.IsChecked == true;
+        FreeStyleVisualProfiles.Save(_env, _visual);
+        if (!_visual.UseDldsr)
+        {
+            _dldsr.End();
+        }
+
+        RefreshRtxUi();
+        StatusText.Text = _visual.UseDldsr ? "DLDSR ligado para o Cinema ++." : "DLDSR desligado; a resolução do Windows não será trocada.";
+    }
+
+    private void OnRefreshDldsr(object sender, RoutedEventArgs e)
+    {
+        RefreshRtxUi();
+        StatusText.Text = "Resoluções do driver verificadas de novo.";
+    }
+
+    private void OnOpenNvidiaControlPanel(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            NvidiaTools.OpenNvidiaControlPanel();
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            StatusText.Text = "Não encontrei o Painel de Controle NVIDIA. Instale pela Microsoft Store ou pelo driver da NVIDIA.";
+        }
+    }
+
+    private void OnOpenNvidiaApp(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            NvidiaTools.OpenNvidiaApp();
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            StatusText.Text = "Não consegui abrir o NVIDIA App.";
+        }
+    }
+
+    private void OnFpsChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressFpsEvents || !IsLoaded || FpsComboBox.SelectedItem is not FpsChoice choice)
+        {
+            return;
+        }
+
+        _fps.Mode = choice.Mode;
+        if (choice.Mode == FpsMode.Fixed)
+        {
+            _fps.FixedFps = choice.Fps;
+        }
+
+        FpsPlanner.Save(_env, _fps);
+        _config.TargetFps = FpsPlanner.ResolveTarget(_fps, _monitorHz);
+        SaveAndApply();
+        StatusText.Text = $"FPS: {FpsShortLabel()}. Vale na próxima vez que o Roblox abrir.";
     }
 
     private void OnExtraVisualChanged(object sender, RoutedEventArgs e)
@@ -415,7 +605,7 @@ public partial class MainWindow : Window
         {
             SaveAndApply();
             await RobloxBootstrapperRunner.LaunchAsync(
-                _env, _policy, _config, launchUri, CreateProgress(), preLaunchHook: _reshade.PreLaunchAsync);
+                _env, _policy, _config, launchUri, CreateProgress(), preLaunchHook: _prep.PrepareAsync);
             await _monitor.RefreshNowAsync();
             StatusText.Text = _reshade.Settings.Enabled && _reshade.IsDllReady
                 ? "Roblox iniciado em modo FreeStyle com ReShade (tecla Home abre o menu)."
@@ -469,6 +659,8 @@ public partial class MainWindow : Window
         {
             _suppressReShadeEvents = false;
         }
+
+        RefreshPresetAndQuickTiles();
     }
 
     /// <summary>Aplica (ou remove) o ReShade já na versão instalada, sem esperar o próximo launch.</summary>
@@ -537,6 +729,7 @@ public partial class MainWindow : Window
         StatusText.Text = wantEnabled
             ? "ReShade ativado no FreeStyle (tecla Home abre o menu no jogo)."
             : "ReShade desativado e removido da pasta da versão.";
+        RefreshPresetAndQuickTiles();
     }
 
     private void OnReShadePresetChanged(object sender, SelectionChangedEventArgs e)
@@ -551,6 +744,7 @@ public partial class MainWindow : Window
             _reshade.SelectPreset(preset);
             SyncReShadeWithCurrentVersion();
             StatusText.Text = $"Preset do ReShade: {Path.GetFileNameWithoutExtension(preset)}.";
+            RefreshPresetAndQuickTiles();
         }
         catch (Exception ex) when (ex is FileNotFoundException or IOException)
         {

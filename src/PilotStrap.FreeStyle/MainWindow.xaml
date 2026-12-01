@@ -88,8 +88,9 @@
 
                         <TextBlock Text="Configuração" Style="{StaticResource PilotNavGroupHeaderText}" />
                         <RadioButton x:Name="NavGraphics" Content="Gráficos &amp; 300+ FPS" Tag="&#xE7F4;" GroupName="MainNav" Checked="OnNavChanged" Style="{StaticResource PilotSidebarNavStyle}" />
-                        <RadioButton x:Name="NavFlags" Content="FastFlags (JSON)" Tag="&#xE943;" GroupName="MainNav" Checked="OnNavChanged" Style="{StaticResource PilotSidebarNavStyle}" />
+                        <RadioButton x:Name="NavFlags" Content="Avançado (FastFlags)" Tag="&#xE943;" GroupName="MainNav" Checked="OnNavChanged" Style="{StaticResource PilotSidebarNavStyle}" />
                         <RadioButton x:Name="NavReShade" Content="ReShade &amp; Shaders" Tag="&#xE790;" GroupName="MainNav" Checked="OnNavChanged" Style="{StaticResource PilotSidebarNavStyle}" />
+                        <RadioButton x:Name="NavRtx" Content="RTX da NVIDIA" Tag="&#xE945;" GroupName="MainNav" Checked="OnNavChanged" Style="{StaticResource PilotSidebarNavStyle}" />
                         <RadioButton x:Name="NavDiscord" Content="Discord &amp; Integrações" Tag="&#xE8BD;" GroupName="MainNav" Checked="OnNavChanged" Style="{StaticResource PilotSidebarNavStyle}" />
                     </StackPanel>
 
@@ -171,6 +172,55 @@
                                 </Grid>
                             </Border>
 
+                            <TextBlock Text="Ajustes rápidos" Style="{StaticResource PilotSectionHeaderText}" FontSize="16" />
+                            <UniformGrid Columns="3" Margin="0,0,-10,22">
+                                <Button x:Name="QuickFpsTile" Click="OnQuickFps" Style="{StaticResource PilotTileButtonStyle}" Height="70" Margin="0,0,10,0" ToolTip="Mudar o limite de FPS">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="&#xEC4A;" Style="{StaticResource PilotIconText}" FontSize="20" Margin="0,0,14,0" />
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="FPS" FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+                                            <TextBlock x:Name="QuickFpsText" Text="Automático" FontSize="14.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="{StaticResource PilotIconFont}" FontSize="11" VerticalAlignment="Center" Foreground="{StaticResource TextMutedBrush}" />
+                                    </Grid>
+                                </Button>
+                                <Button x:Name="QuickVisualTile" Click="OnQuickVisual" Style="{StaticResource PilotTileButtonStyle}" Height="70" Margin="0,0,10,0" ToolTip="Mudar o visual do jogo">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="&#xE7F4;" Style="{StaticResource PilotIconText}" FontSize="20" Margin="0,0,14,0" />
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="Visual" FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+                                            <TextBlock x:Name="QuickVisualText" Text="Performance" FontSize="14.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="{StaticResource PilotIconFont}" FontSize="11" VerticalAlignment="Center" Foreground="{StaticResource TextMutedBrush}" />
+                                    </Grid>
+                                </Button>
+                                <Button x:Name="QuickReShadeTile" Click="OnQuickReShade" Style="{StaticResource PilotTileButtonStyle}" Height="70" Margin="0,0,10,0" ToolTip="Abrir o ReShade">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="&#xE790;" Style="{StaticResource PilotIconText}" FontSize="20" Margin="0,0,14,0" />
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="ReShade" FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+                                            <TextBlock x:Name="QuickReShadeText" Text="Desligado" FontSize="14.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="{StaticResource PilotIconFont}" FontSize="11" VerticalAlignment="Center" Foreground="{StaticResource TextMutedBrush}" />
+                                    </Grid>
+                                </Button>
+                            </UniformGrid>
+
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Click="OnRefreshRecentGames" Style="{StaticResource PilotLinkButtonStyle}" FontSize="12" VerticalAlignment="Top" Margin="0,-4,0,0">
                                     <StackPanel Orientation="Horizontal">
@@ -208,51 +258,7 @@
 
                         <!-- ========== Gráficos & 300+ FPS ========== -->
                         <StackPanel x:Name="SectionGraphics" Visibility="Collapsed">
-                            <TextBlock Text="Presets gráficos oficiais" Style="{StaticResource PilotSectionHeaderText}" />
-                            <Grid Margin="0,0,0,24">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="12" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="12" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-
-                                <Border Grid.Column="0" Style="{StaticResource PilotCardStyle}">
-                                    <DockPanel>
-                                        <Button DockPanel.Dock="Bottom" Content="Aplicar Performance" Click="OnSelectPerformance" Style="{StaticResource PilotSecondaryButtonStyle}" HorizontalAlignment="Stretch" Margin="0,14,0,0" />
-                                        <StackPanel>
-                                            <TextBlock Text="&#xEC4A;" Style="{StaticResource PilotIconText}" HorizontalAlignment="Left" Foreground="{StaticResource MangoGoldBrush}" Margin="0,0,0,10" />
-                                            <TextBlock Text="Modo Performance" Style="{StaticResource PilotSettingTitleText}" />
-                                            <TextBlock Text="Input lag mínimo, D3D11, PostFX off e máxima clareza em campo." Style="{StaticResource PilotSettingDescText}" />
-                                        </StackPanel>
-                                    </DockPanel>
-                                </Border>
-
-                                <Border Grid.Column="2" Style="{StaticResource PilotCardStyle}">
-                                    <DockPanel>
-                                        <Button DockPanel.Dock="Bottom" Content="Aplicar Cinema 1" Click="OnSelectCinema1" Style="{StaticResource PilotSecondaryButtonStyle}" HorizontalAlignment="Stretch" Margin="0,14,0,0" />
-                                        <StackPanel>
-                                            <TextBlock Text="&#xE706;" Style="{StaticResource PilotIconText}" HorizontalAlignment="Left" Foreground="{StaticResource AmberAccentBrush}" Margin="0,0,0,10" />
-                                            <TextBlock Text="Modo Cinema 1" Style="{StaticResource PilotSettingTitleText}" />
-                                            <TextBlock Text="Iluminação aprimorada e reflexos limpos mantendo 300+ FPS fluidos." Style="{StaticResource PilotSettingDescText}" />
-                                        </StackPanel>
-                                    </DockPanel>
-                                </Border>
-
-                                <Border Grid.Column="4" Style="{StaticResource PilotCardStyle}">
-                                    <DockPanel>
-                                        <Button DockPanel.Dock="Bottom" Content="Aplicar Cinema 2" Click="OnSelectCinema2" Style="{StaticResource PilotSecondaryButtonStyle}" HorizontalAlignment="Stretch" Margin="0,14,0,0" />
-                                        <StackPanel>
-                                            <TextBlock Text="&#xE714;" Style="{StaticResource PilotIconText}" HorizontalAlignment="Left" Foreground="{StaticResource CoralAccentBrush}" Margin="0,0,0,10" />
-                                            <TextBlock Text="Modo Cinema 2" Style="{StaticResource PilotSettingTitleText}" />
-                                            <TextBlock Text="Qualidade máxima: shaders GPU, Phase 3, MSAA 4x e texturas Ultra." Style="{StaticResource PilotSettingDescText}" />
-                                        </StackPanel>
-                                    </DockPanel>
-                                </Border>
-                            </Grid>
-
-                            <TextBlock Text="Taxa de quadros desbloqueada" Style="{StaticResource PilotSectionHeaderText}" />
+                            <TextBlock Text="Taxa de quadros (FPS)" Style="{StaticResource PilotSectionHeaderText}" />
                             <Border Style="{StaticResource PilotSettingsGroupStyle}">
                                 <StackPanel>
                                     <Border Style="{StaticResource PilotSettingRowStyle}">
@@ -267,17 +273,9 @@
                                             </Border>
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
                                                 <TextBlock Text="Limite de FPS" Style="{StaticResource PilotSettingTitleText}" />
-                                                <TextBlock Text="Para monitores 300Hz / 360Hz / 540Hz. Sem trava nesta edição." Style="{StaticResource PilotSettingDescText}" />
+                                                <TextBlock x:Name="FpsExplainText" Text="Travado na taxa do seu monitor: o jeito mais liso de jogar." Style="{StaticResource PilotSettingDescText}" />
                                             </StackPanel>
-                                            <ComboBox x:Name="FpsComboBox" Grid.Column="2" Width="150" VerticalAlignment="Center" SelectionChanged="OnFpsChanged">
-                                                <ComboBoxItem Content="144" />
-                                                <ComboBoxItem Content="240" />
-                                                <ComboBoxItem Content="300" />
-                                                <ComboBoxItem Content="360" IsSelected="True" />
-                                                <ComboBoxItem Content="480" />
-                                                <ComboBoxItem Content="540" />
-                                                <ComboBoxItem Content="999" />
-                                            </ComboBox>
+                                            <ComboBox x:Name="FpsComboBox" Grid.Column="2" Width="340" VerticalAlignment="Center" SelectionChanged="OnFpsChanged" />
                                         </Grid>
                                     </Border>
 
@@ -292,8 +290,8 @@
                                                 <TextBlock Text="&#xE895;" Style="{StaticResource PilotIconText}" FontSize="16" />
                                             </Border>
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
-                                                <TextBlock Text="Sincronizar FramerateCap no GlobalBasicSettings_13.xml" Style="{StaticResource PilotSettingTitleText}" />
-                                                <TextBlock Text="Mantém o limite do menu do Roblox igual ao do PilotStrap (300+)." Style="{StaticResource PilotSettingDescText}" />
+                                                <TextBlock Text="Usar o mesmo limite no menu do Roblox" Style="{StaticResource PilotSettingTitleText}" />
+                                                <TextBlock Text="Recomendado. Se o limite do menu do Roblox for diferente do PilotStrap, o FPS fica pulando (ex.: entre 240 e 999)." Style="{StaticResource PilotSettingDescText}" />
                                             </StackPanel>
                                             <ui:ToggleSwitch x:Name="SyncGbsCheck" Grid.Column="2" Checked="OnConfigSwitchChanged" Unchecked="OnConfigSwitchChanged" />
                                         </Grid>
@@ -301,7 +299,65 @@
                                 </StackPanel>
                             </Border>
 
-                            <TextBlock Text="Ajustes visuais &amp; cliente" Style="{StaticResource PilotSectionHeaderText}" />
+                            <TextBlock Text="Visual do jogo" Style="{StaticResource PilotSectionHeaderText}" />
+                            <TextBlock Text="Os visuais usam só ajustes que o Roblox aceita oficialmente. A iluminação de cada jogo (sombras, Future) é escolhida pelo criador do jogo." Style="{StaticResource PilotSettingDescText}" Margin="2,-4,0,10" />
+                            <Grid Margin="0,0,0,20">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <Border x:Name="PresetPerformanceCard" Grid.Column="0" Style="{StaticResource PilotCardStyle}">
+                                    <DockPanel>
+                                        <Button x:Name="PresetPerformanceButton" DockPanel.Dock="Bottom" Content="Usar este" Click="OnSelectPerformance" Style="{StaticResource PilotSecondaryButtonStyle}" HorizontalAlignment="Stretch" Margin="0,14,0,0" />
+                                        <StackPanel>
+                                            <TextBlock Text="&#xEC4A;" Style="{StaticResource PilotIconText}" HorizontalAlignment="Left" Foreground="{StaticResource MangoGoldBrush}" Margin="0,0,0,10" />
+                                            <TextBlock Text="Performance" Style="{StaticResource PilotSettingTitleText}" FontWeight="SemiBold" />
+                                            <TextBlock Text="Mais FPS e menos atraso: texturas leves, sem antialiasing, grama e detalhes distantes reduzidos." Style="{StaticResource PilotSettingDescText}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border x:Name="PresetCinema1Card" Grid.Column="2" Style="{StaticResource PilotCardStyle}">
+                                    <DockPanel>
+                                        <Button x:Name="PresetCinema1Button" DockPanel.Dock="Bottom" Content="Usar este" Click="OnSelectCinema1" Style="{StaticResource PilotSecondaryButtonStyle}" HorizontalAlignment="Stretch" Margin="0,14,0,0" />
+                                        <StackPanel>
+                                            <TextBlock Text="&#xE706;" Style="{StaticResource PilotIconText}" HorizontalAlignment="Left" Foreground="{StaticResource AmberAccentBrush}" Margin="0,0,0,10" />
+                                            <TextBlock Text="Equilibrado" Style="{StaticResource PilotSettingTitleText}" FontWeight="SemiBold" />
+                                            <TextBlock Text="Texturas boas, antialiasing 2x e grama perto. Bom para a maioria dos PCs." Style="{StaticResource PilotSettingDescText}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border x:Name="PresetCinema2Card" Grid.Column="4" Style="{StaticResource PilotCardStyle}">
+                                    <DockPanel>
+                                        <Button x:Name="PresetCinema2Button" DockPanel.Dock="Bottom" Content="Usar este" Click="OnSelectCinema2" Style="{StaticResource PilotSecondaryButtonStyle}" HorizontalAlignment="Stretch" Margin="0,14,0,0" />
+                                        <StackPanel>
+                                            <TextBlock Text="&#xE714;" Style="{StaticResource PilotIconText}" HorizontalAlignment="Left" Foreground="{StaticResource CoralAccentBrush}" Margin="0,0,0,10" />
+                                            <TextBlock Text="Cinema" Style="{StaticResource PilotSettingTitleText}" FontWeight="SemiBold" />
+                                            <TextBlock Text="Texturas e detalhes no máximo, antialiasing 4x e qualidade do menu do Roblox em 10." Style="{StaticResource PilotSettingDescText}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border x:Name="PresetCinemaPlusCard" Grid.Column="6" Style="{StaticResource PilotCardStyle}">
+                                    <DockPanel>
+                                        <Button x:Name="PresetCinemaPlusButton" DockPanel.Dock="Bottom" Content="Usar este" Click="OnSelectCinemaPlus" Style="{StaticResource PilotSecondaryButtonStyle}" HorizontalAlignment="Stretch" Margin="0,14,0,0" />
+                                        <StackPanel>
+                                            <TextBlock Text="&#xE945;" Style="{StaticResource PilotIconText}" HorizontalAlignment="Left" Foreground="{StaticResource MangoGoldBrush}" Margin="0,0,0,10" />
+                                            <Border HorizontalAlignment="Left" Margin="0,0,0,6" Background="{StaticResource AccentSoftBrush}" CornerRadius="4" Padding="6,1">
+                                                <TextBlock Text="RTX • NVIDIA" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource AmberAccentBrush}" />
+                                            </Border>
+                                            <TextBlock Text="Cinema ++" Style="{StaticResource PilotSettingTitleText}" FontWeight="SemiBold" />
+                                            <TextBlock Text="Tudo do Cinema + antialiasing 8x e DLDSR da NVIDIA: o jogo renderiza em resolução maior e fica bem mais nítido." Style="{StaticResource PilotSettingDescText}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </Grid>
+
+                            <TextBlock Text="Extras" Style="{StaticResource PilotSectionHeaderText}" />
                             <Border Style="{StaticResource PilotSettingsGroupStyle}">
                                 <Border Style="{StaticResource PilotSettingRowLastStyle}">
                                     <Grid>
@@ -315,7 +371,7 @@
                                         </Border>
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
                                             <TextBlock Text="Céu cinza neutro" Style="{StaticResource PilotSettingTitleText}" />
-                                            <TextBlock Text="Troca o skybox por um céu cinza liso (FFlagDebugSkyGray)." Style="{StaticResource PilotSettingDescText}" />
+                                            <TextBlock Text="Troca o céu dos jogos por um cinza liso, sem nuvens nem sol." Style="{StaticResource PilotSettingDescText}" />
                                         </StackPanel>
                                         <ui:ToggleSwitch x:Name="GraySkyCheck" Grid.Column="2" Checked="OnExtraVisualChanged" Unchecked="OnExtraVisualChanged" />
                                     </Grid>
@@ -325,10 +381,10 @@
 
                         <!-- ========== FastFlags (JSON) ========== -->
                         <StackPanel x:Name="SectionFlags" Visibility="Collapsed">
-                            <TextBlock Text="ClientAppSettings.json (%localappdata%\PilotStrapFreeStyle)" Style="{StaticResource PilotSectionHeaderText}" />
+                            <TextBlock Text="O que o PilotStrap manda para o Roblox" Style="{StaticResource PilotSectionHeaderText}" />
                             <Border Style="{StaticResource PilotCardStyle}">
                                 <StackPanel>
-                                    <TextBlock Text="Arquivo ativo gerado pelo PilotStrap FreeStyle. Somente leitura." Style="{StaticResource PilotSettingDescText}" Margin="0,0,0,12" />
+                                    <TextBlock Text="Para curiosos e para tirar dúvidas: este é o ClientAppSettings.json que o FreeStyle gera a partir das suas escolhas. Você não precisa mexer aqui." Style="{StaticResource PilotSettingDescText}" Margin="0,0,0,12" />
                                     <TextBox x:Name="JsonPreviewBox" Height="330" Style="{StaticResource PilotCodeBoxStyle}" Foreground="{StaticResource AmberAccentBrush}" />
                                     <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
                                         <Button Click="OnCopyJson" Style="{StaticResource PilotSecondaryButtonStyle}">
@@ -344,6 +400,50 @@
 
                         <!-- ========== ReShade & Shaders (exclusivo FreeStyle) ========== -->
                         <StackPanel x:Name="SectionReShade" Visibility="Collapsed">
+                            <TextBlock Text="Como usar" Style="{StaticResource PilotSectionHeaderText}" />
+                            <Grid Margin="0,0,0,18">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Style="{StaticResource PilotCardStyle}" Padding="14,12">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="26" Height="26" CornerRadius="13" Background="{StaticResource AccentSoftBrush}" Margin="0,0,12,0" VerticalAlignment="Top">
+                                            <TextBlock Text="1" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" Foreground="{StaticResource AmberAccentBrush}" />
+                                        </Border>
+                                        <StackPanel>
+                                            <TextBlock Text="Baixe o ReShade" FontWeight="SemiBold" />
+                                            <TextBlock Text="Botão abaixo (só uma vez)." FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Column="2" Style="{StaticResource PilotCardStyle}" Padding="14,12">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="26" Height="26" CornerRadius="13" Background="{StaticResource AccentSoftBrush}" Margin="0,0,12,0" VerticalAlignment="Top">
+                                            <TextBlock Text="2" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" Foreground="{StaticResource AmberAccentBrush}" />
+                                        </Border>
+                                        <StackPanel>
+                                            <TextBlock Text="Ative e escolha um preset" FontWeight="SemiBold" />
+                                            <TextBlock Text="Ex.: PilotStrap - Nitidez." FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Column="4" Style="{StaticResource PilotCardStyle}" Padding="14,12">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="26" Height="26" CornerRadius="13" Background="{StaticResource AccentSoftBrush}" Margin="0,0,12,0" VerticalAlignment="Top">
+                                            <TextBlock Text="3" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" Foreground="{StaticResource AmberAccentBrush}" />
+                                        </Border>
+                                        <StackPanel>
+                                            <TextBlock Text="No jogo, aperte Home" FontWeight="SemiBold" />
+                                            <TextBlock Text="Abre o menu para ajustar ao vivo." FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+
                             <TextBlock Text="ReShade (pós-processamento)" Style="{StaticResource PilotSectionHeaderText}" />
                             <Border Style="{StaticResource PilotSettingsGroupStyle}">
                                 <StackPanel>
@@ -467,6 +567,169 @@
                                     </Border>
                                     <TextBlock Text="ReShade © crosire (BSD 3-Clause), baixado direto de reshade.me e github.com/crosire/reshade-shaders. Disponível só na FreeStyle; a edição Leagues bloqueia e remove qualquer ReShade."
                                                Style="{StaticResource PilotSettingDescText}" Foreground="{StaticResource TextSubtleBrush}" FontSize="11" Margin="18,10,18,12" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- ========== RTX da NVIDIA (exclusivo FreeStyle; nada é injetado no Roblox) ========== -->
+                        <StackPanel x:Name="SectionRtx" Visibility="Collapsed">
+                            <Border Style="{StaticResource PilotCardStyle}" Margin="0,0,0,18">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Style="{StaticResource PilotRowIconBoxStyle}" Width="44" Height="44">
+                                        <TextBlock Text="&#xE945;" Style="{StaticResource PilotIconText}" FontSize="22" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock x:Name="GpuNameText" Text="Placa de vídeo" Style="{StaticResource PilotSettingTitleText}" FontSize="15" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="GpuStatusText" Text="Verificando..." Style="{StaticResource PilotSettingDescText}" />
+                                    </StackPanel>
+                                    <Button x:Name="UseCinemaPlusButton" Grid.Column="2" Click="OnSelectCinemaPlus" Style="{StaticResource PilotPrimaryButtonStyle}" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE945;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                            <TextBlock x:Name="UseCinemaPlusLabel" Text="Usar Cinema ++" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+                            </Border>
+
+                            <TextBlock Text="DLDSR (usado pelo Cinema ++)" Style="{StaticResource PilotSectionHeaderText}" />
+                            <Border Style="{StaticResource PilotSettingsGroupStyle}">
+                                <StackPanel>
+                                    <Border Style="{StaticResource PilotSettingRowStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource PilotRowIconBoxStyle}" VerticalAlignment="Top">
+                                                <TextBlock Text="&#xE7F4;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                                <TextBlock Text="Resolução DLDSR" Style="{StaticResource PilotSettingTitleText}" />
+                                                <TextBlock x:Name="DldsrStatusText" Text="Verificando resoluções do driver..." Style="{StaticResource PilotSettingDescText}" />
+                                            </StackPanel>
+                                            <ComboBox x:Name="DldsrModeCombo" Grid.Column="2" Width="230" VerticalAlignment="Center" SelectionChanged="OnDldsrModeChanged" />
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource PilotSettingRowStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource PilotRowIconBoxStyle}" VerticalAlignment="Top">
+                                                <TextBlock Text="&#xE8B5;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                                <TextBlock Text="Trocar a resolução enquanto o Roblox estiver aberto" Style="{StaticResource PilotSettingTitleText}" />
+                                                <TextBlock Text="O Windows muda para a resolução DLDSR só durante o jogo e volta sozinho quando o Roblox fecha. Custa FPS, mas a imagem fica bem mais nítida." Style="{StaticResource PilotSettingDescText}" />
+                                            </StackPanel>
+                                            <ui:ToggleSwitch x:Name="DldsrToggle" Grid.Column="2" Checked="OnDldsrToggleChanged" Unchecked="OnDldsrToggleChanged" />
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource PilotSettingRowLastStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource PilotRowIconBoxStyle}" VerticalAlignment="Top">
+                                                <TextBlock Text="&#xE713;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                                <TextBlock Text="Ligar o DLDSR no driver (uma vez)" Style="{StaticResource PilotSettingTitleText}" />
+                                                <TextBlock Text="Painel de Controle NVIDIA › Gerenciar configurações 3D › Configurações globais › Fatores DSR › marque 1,78x DL e 2,25x DL › Aplicar. Depois clique em Verificar de novo." Style="{StaticResource PilotSettingDescText}" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                <Button Click="OnOpenNvidiaControlPanel" Style="{StaticResource PilotSecondaryButtonStyle}" MinWidth="170" Margin="0,0,0,6">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="&#xE8A7;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                        <TextBlock Text="Abrir Painel NVIDIA" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Click="OnRefreshDldsr" Style="{StaticResource PilotSecondaryButtonStyle}" MinWidth="170">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="&#xE72C;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                        <TextBlock Text="Verificar de novo" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Text="Filtros RTX do driver (NVIDIA App)" Style="{StaticResource PilotSectionHeaderText}" />
+                            <Border Style="{StaticResource PilotSettingsGroupStyle}">
+                                <StackPanel>
+                                    <Border Style="{StaticResource PilotSettingRowStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource PilotRowIconBoxStyle}" VerticalAlignment="Top">
+                                                <TextBlock Text="&#xE790;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                                <TextBlock Text="RTX Dynamic Vibrance" Style="{StaticResource PilotSettingTitleText}" />
+                                                <TextBlock Text="Cores mais vivas e contraste melhor com IA, sem estourar o branco. NVIDIA App › Gráficos › Configurações do programa › Roblox › RTX Dynamic Vibrance." Style="{StaticResource PilotSettingDescText}" />
+                                            </StackPanel>
+                                            <Button Grid.Column="2"  Click="OnOpenNvidiaApp" Style="{StaticResource PilotSecondaryButtonStyle}" MinWidth="150" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="&#xE8A7;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                    <TextBlock Text="Abrir NVIDIA App" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource PilotSettingRowStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource PilotRowIconBoxStyle}" VerticalAlignment="Top">
+                                                <TextBlock Text="&#xE7F7;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                                <TextBlock Text="RTX HDR" Style="{StaticResource PilotSettingTitleText}" />
+                                                <TextBlock Text="Transforma a imagem do Roblox em HDR com IA. Só funciona com monitor HDR e o HDR do Windows ligado. Mesmo caminho no NVIDIA App." Style="{StaticResource PilotSettingDescText}" />
+                                            </StackPanel>
+                                            <Button Grid.Column="2"  Click="OnOpenNvidiaApp" Style="{StaticResource PilotSecondaryButtonStyle}" MinWidth="150" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="&#xE8A7;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                    <TextBlock Text="Abrir NVIDIA App" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource PilotSettingRowLastStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource PilotRowIconBoxStyle}" VerticalAlignment="Top">
+                                                <TextBlock Text="&#xE946;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                                <TextBlock Text="E o DLSS?" Style="{StaticResource PilotSettingTitleText}" />
+                                                <TextBlock Text="O DLSS precisa ser programado dentro do motor do jogo, e o Roblox não tem DLSS. Nenhum programa consegue ligar DLSS no Roblox sem injetar código no jogo, então o PilotStrap usa o DLDSR, que é a parte de IA da NVIDIA que funciona de fora." Style="{StaticResource PilotSettingDescText}" />
+                                            </StackPanel>
+
+                                        </Grid>
+                                    </Border>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
