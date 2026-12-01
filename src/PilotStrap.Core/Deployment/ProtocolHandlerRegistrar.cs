@@ -6,7 +6,13 @@ public static class ProtocolHandlerRegistrar
 {
     public static void RegisterRobloxPlayerProtocol(string executablePath, string displayName)
     {
-        using var root = Registry.CurrentUser.CreateSubKey(@"Software\Classes\roblox-player");
+        RegisterScheme("roblox-player", executablePath, displayName);
+        RegisterScheme("roblox", executablePath, displayName);
+    }
+
+    private static void RegisterScheme(string scheme, string executablePath, string displayName)
+    {
+        using var root = Registry.CurrentUser.CreateSubKey($@"Software\Classes\{scheme}");
         root.SetValue(string.Empty, $"URL: {displayName} Protocol");
         root.SetValue("URL Protocol", string.Empty);
 

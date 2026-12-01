@@ -1,7 +1,9 @@
 using System.Diagnostics;
+using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using PilotStrap.Core.Configuration;
 using PilotStrap.Core.Deployment;
 using PilotStrap.Core.Models;
@@ -17,6 +19,8 @@ public partial class MainWindow : Window
     private readonly LauncherConfig _config;
     private SanitizationReport _lastReport;
     private DiscordRichPresencePipe? _discordRpc;
+    private DispatcherTimer? _activityTimer;
+    private bool _isBusy;
 
     public MainWindow(
         IsolatedEnvironment env,
@@ -32,32 +36,126 @@ public partial class MainWindow : Window
 
         DiscordRpcCheck.IsChecked = _config.EnableDiscordRichPresence;
         SyncGbsCheck.IsChecked = _config.SyncGlobalBasicSettingsFps;
+        DisableDpiCheck.IsChecked = _config.UserCustomFlags.TryGetValue("DFFlagDisableDPIScale", out var dpi)
+                                    && string.Equals(dpi, "True", StringComparison.OrdinalIgnoreCase);
+
         RefreshUiState();
-        SyncDiscordPresence();
+        SyncDiscordPresence(null);
     }
 
-    private void SyncDiscordPresence()
+    private async void OnWindowLoaded(object sender, RoutedEventArgs e)
+    {
+        _activityTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        _activityTimer.Tick += async (_, _) => await RefreshLiveSessionAsync();
+        _activityTimer.Start();
+
+        await PrepareClientAsync();
+        await RefreshLiveSessionAsync();
+    }
+
+    private void SetBusyState(bool busy)
+    {
+        _isBusy = busy;
+        LaunchButton.IsEnabled = !busy;
+        PrepareButton.IsEnabled = !busy;
+    }
+
+    private async Task<bool> PrepareClientAsync()
+    {
+        if (_isBusy)
+        {
+            return false;
+        }
+
+        SetBusyState(true);
+        try
+        {
+            var progress = new Progress<(string Status, double Progress)>(p =>
+            {
+                StatusText.Text = p.Status;
+                LaunchProgress.Value = p.Progress;
+                PercentText.Text = $"{Math.Round(p.Progress * 100)}%";
+            });
+
+            await RobloxBootstrapperRunner.EnsurePreparedAsync(_env, _policy, _config, progress);
+            VersionStatusText.Text = $"Versão pronta e verificada: {_config.InstalledVersionHash}";
+            RefreshUiState();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Falha ao preparar pacotes: {ex.Message}";
+            VersionStatusText.Text = "Instalação pendente — clique em Verificar Pacotes.";
+            return false;
+        }
+        finally
+        {
+            SetBusyState(false);
+        }
+    }
+
+    private async Task RefreshLiveSessionAsync()
+    {
+        var session = await RobloxActivityWatcher.TryResolveLatestSessionAsync();
+        if (session is null)
+        {
+            SessionInfoText.Text = "Nenhuma sessão ativa detectada em %localappdata%\\Roblox\\logs.";
+        }
+        else
+        {
+            var title = string.IsNullOrWhiteSpace(session.GameName) ? $"Place {session.PlaceId}" : session.GameName;
+            SessionInfoText.Text = $"Jogo: {title} | PlaceId: {session.PlaceId} | JobId: {session.JobId} | IP: {session.ServerIp}";
+        }
+
+        SyncDiscordPresence(session);
+    }
+
+    private void SyncDiscordPresence(ServerSessionInfo? session)
     {
         if (_config.EnableDiscordRichPresence)
         {
             _discordRpc ??= new DiscordRichPresencePipe();
             if (_discordRpc.TryConnect())
             {
-                _discordRpc.UpdateEditionPresence(EditionKind.Leagues);
+                _discordRpc.UpdateGameSessionPresence(EditionKind.Leagues, session);
             }
         }
     }
 
     protected override void OnClosed(EventArgs e)
     {
+        _activityTimer?.Stop();
         _discordRpc?.Dispose();
         base.OnClosed(e);
+    }
+
+    private void OnNavChanged(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded)
+        {
+            return;
+        }
+
+        SectionHome.Visibility = NavHome.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        SectionGraphics.Visibility = NavGraphics.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        SectionFlags.Visibility = NavFlags.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        SectionDiscord.Visibility = NavDiscord.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        SectionAudit.Visibility = NavAudit.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+
+        if (sender is RadioButton rb && rb.Content is string title)
+        {
+            PageTitleText.Text = title;
+        }
     }
 
     private void RefreshUiState()
     {
         ActivePresetLabel.Text = $"Ativo: {PresetProfiles.GetPresetDisplayName(_config.SelectedPreset)}";
         AuditSummaryBox.Text = JsonSerializer.Serialize(_lastReport, new JsonSerializerOptions { WriteIndented = true });
+        if (File.Exists(_env.StagingClientAppSettingsPath))
+        {
+            JsonPreviewBox.Text = File.ReadAllText(_env.StagingClientAppSettingsPath);
+        }
     }
 
     private void ApplyPreset(GraphicsPreset preset)
@@ -91,6 +189,37 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnConfigSwitchChanged(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded)
+        {
+            return;
+        }
+
+        _config.EnableDiscordRichPresence = DiscordRpcCheck.IsChecked == true;
+        _config.SyncGlobalBasicSettingsFps = SyncGbsCheck.IsChecked == true;
+        ClientAppSettingsManager.SaveConfig(_env, _config);
+    }
+
+    private void OnDpiSwitchChanged(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded)
+        {
+            return;
+        }
+
+        _config.UserCustomFlags["DFFlagDisableDPIScale"] = DisableDpiCheck.IsChecked == true ? "True" : "False";
+        ClientAppSettingsManager.SaveConfig(_env, _config);
+        _lastReport = _policy.SanitizeAndPersist(_env, _config, _config.UserCustomFlags);
+        RefreshUiState();
+    }
+
+    private void OnCopyJson(object sender, RoutedEventArgs e)
+    {
+        Clipboard.SetText(JsonPreviewBox.Text);
+        StatusText.Text = "ClientAppSettings.json copiado para a área de transferência.";
+    }
+
     private void OnRunSanitizeNow(object sender, RoutedEventArgs e)
     {
         _lastReport = _policy.SanitizeAndPersist(_env, _config);
@@ -113,21 +242,21 @@ public partial class MainWindow : Window
         if (!string.IsNullOrEmpty(exe))
         {
             ProtocolHandlerRegistrar.RegisterRobloxPlayerProtocol(exe, _policy.EditionDisplayName);
-            StatusText.Text = "Protocolo roblox-player: registrado para PilotStrap Leagues.";
+            StatusText.Text = "Protocolos roblox-player: e roblox: registrados para PilotStrap Leagues.";
         }
     }
 
-    private void OnReadSession(object sender, RoutedEventArgs e)
-    {
-        var session = RobloxActivityWatcher.TryReadLatestSession();
-        SessionInfoText.Text = session is null
-            ? "Nenhuma sessão recente detectada em %localappdata%\\Roblox\\logs."
-            : $"PlaceId: {session.PlaceId} | JobId: {session.JobId} | IP/UDMUX: {session.ServerIp}";
-    }
+    private async void OnReadSession(object sender, RoutedEventArgs e) => await RefreshLiveSessionAsync();
+    private async void OnPrepareOnly(object sender, RoutedEventArgs e) => await PrepareClientAsync();
 
     private async void OnLaunchRoblox(object sender, RoutedEventArgs e)
     {
-        LaunchButton.IsEnabled = false;
+        if (_isBusy)
+        {
+            return;
+        }
+
+        SetBusyState(true);
         try
         {
             _config.EnableDiscordRichPresence = DiscordRpcCheck.IsChecked == true;
@@ -138,11 +267,11 @@ public partial class MainWindow : Window
             {
                 StatusText.Text = p.Status;
                 LaunchProgress.Value = p.Progress;
+                PercentText.Text = $"{Math.Round(p.Progress * 100)}%";
             });
 
-            SyncDiscordPresence();
-
             await RobloxBootstrapperRunner.LaunchAsync(_env, _policy, _config, progress: progress);
+            await RefreshLiveSessionAsync();
             StatusText.Text = "Roblox iniciado com ClientAppSettings.json auditado.";
         }
         catch (Exception ex)
@@ -151,7 +280,7 @@ public partial class MainWindow : Window
         }
         finally
         {
-            LaunchButton.IsEnabled = true;
+            SetBusyState(false);
         }
     }
 }

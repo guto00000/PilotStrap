@@ -7,18 +7,28 @@ namespace PilotStrap.Core.Deployment;
 
 public static class RobloxBootstrapperRunner
 {
-    public static async Task<Process?> LaunchAsync(
+    public static async Task<string> EnsurePreparedAsync(
         IsolatedEnvironment env,
         IEditionPolicy policy,
         LauncherConfig config,
-        string? launchUri = null,
         IProgress<(string Status, double Progress)>? progress = null,
         CancellationToken ct = default)
     {
         policy.SanitizeAndPersist(env, config);
 
         using var client = new RobloxDeploymentClient();
-        var versionHash = await client.GetLatestVersionHashAsync(ct);
+        string versionHash;
+        try
+        {
+            progress?.Report(("Verificando versão mais recente do Roblox...", 0.02));
+            versionHash = await client.GetLatestVersionHashAsync(ct);
+        }
+        catch when (!string.IsNullOrWhiteSpace(config.InstalledVersionHash)
+                    && RobloxDeploymentClient.IsVersionComplete(env, config.InstalledVersionHash))
+        {
+            versionHash = config.InstalledVersionHash;
+        }
+
         config.InstalledVersionHash = versionHash;
         ClientAppSettingsManager.SaveConfig(env, config);
 
@@ -36,6 +46,25 @@ public static class RobloxBootstrapperRunner
             GlobalBasicSettingsModifier.TrySetFramerateCap(cappedFps);
         }
 
+        if (!File.Exists(exePath))
+        {
+            throw new FileNotFoundException("Executável RobloxPlayerBeta.exe não encontrado após extração.", exePath);
+        }
+
+        return exePath;
+    }
+
+    public static async Task<Process?> LaunchAsync(
+        IsolatedEnvironment env,
+        IEditionPolicy policy,
+        LauncherConfig config,
+        string? launchUri = null,
+        IProgress<(string Status, double Progress)>? progress = null,
+        CancellationToken ct = default)
+    {
+        var exePath = await EnsurePreparedAsync(env, policy, config, progress, ct);
+
+        var versionHash = config.InstalledVersionHash!;
         var versionJsonPath = env.GetVersionClientAppSettingsPath(versionHash);
         FileStream? readLockStream = null;
         if (File.Exists(versionJsonPath))

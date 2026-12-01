@@ -5,4 +5,8 @@ public sealed record ServerSessionInfo(
     string JobId,
     string ServerIp,
     string LogFilePath,
-    DateTimeOffset DetectedAtUtc);
+    DateTimeOffset DetectedAtUtc,
+    string? UniverseId = null,
+    string? GameName = null,
+    string? GameIconUrl = null,
+    string? CreatorName = null);

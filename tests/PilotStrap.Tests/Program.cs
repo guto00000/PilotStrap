@@ -1,6 +1,8 @@
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 using PilotStrap.Core.Configuration;
+using PilotStrap.Core.Deployment;
 using PilotStrap.Core.Models;
 using PilotStrap.Core.Telemetry;
 using PilotStrap.FreeStyle.Policy;
@@ -137,6 +139,60 @@ try
         Assert(logoBytes.Length > 8 && logoBytes[0] == 0x89 && logoBytes[1] == 0x50 && logoBytes[2] == 0x4E && logoBytes[3] == 0x47,
             "assets/logo.png deve ter assinatura PNG válida.");
     }
+
+    // 9. Teste de extração segura de .zip com caminhos relativos (../, / e ZipSlip)
+    var zipTarget = Path.Combine(tempBase, "zip_extract_test");
+    using (var ms = new MemoryStream())
+    {
+        using (var archive = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            static void AddEntry(ZipArchive arch, string name, string content)
+            {
+                var entry = arch.CreateEntry(name);
+                using var writer = new StreamWriter(entry.Open());
+                writer.Write(content);
+            }
+
+            AddEntry(archive, "../WebView2Loader.dll", "webview2-ok");
+            AddEntry(archive, "/sub/slash_file.dll", "slash-ok");
+            AddEntry(archive, "\\back\\sub2\\shader.bin", "back-ok");
+            AddEntry(archive, "deep/../../../escape_attempt.exe", "blocked");
+        }
+
+        ms.Position = 0;
+        var extractResult = SafeZipExtractor.ExtractToDirectory(ms, zipTarget);
+        Assert(extractResult.ExtractedFiles == 3, $"Esperado 3 arquivos extraídos, obtido {extractResult.ExtractedFiles}.");
+        Assert(extractResult.SkippedUnsafeEntries == 1, $"Esperado 1 entrada insegura bloqueada, obtido {extractResult.SkippedUnsafeEntries}.");
+        Assert(File.Exists(Path.Combine(zipTarget, "WebView2Loader.dll")), "WebView2Loader.dll com prefixo ../ deve ser normalizado e extraído.");
+        Assert(File.Exists(Path.Combine(zipTarget, "sub", "slash_file.dll")), "Arquivo com barra inicial deve ser extraído.");
+        Assert(File.Exists(Path.Combine(zipTarget, "back", "sub2", "shader.bin")), "Arquivo com barra invertida deve ser extraído.");
+        Assert(!File.Exists(Path.Combine(tempBase, "escape_attempt.exe")), "Tentativa de escape ZipSlip não pode gravar fora do destino.");
+    }
+
+    // 10. Teste de payload Discord RPC completo com jogo atual e botões
+    var mockSession = new ServerSessionInfo(
+        "123456789",
+        "11111111-2222-3333-4444-555555555555",
+        "127.0.0.1",
+        "mock.log",
+        DateTimeOffset.UtcNow,
+        "987654321",
+        "Azure Latch",
+        "https://tr.rbxcdn.com/icon.png",
+        "Azure");
+
+    var leagueGameJson = DiscordRichPresencePipe.BuildGameActivityJson(EditionKind.Leagues, mockSession, 4321);
+    Assert(leagueGameJson.Contains("Azure Latch"), "Discord RPC deve exibir o nome do jogo atual.");
+    Assert(leagueGameJson.Contains("Jogando via PilotStrap (LEAGUE)"), "Discord RPC Leagues deve exibir a edição no State.");
+    Assert(leagueGameJson.Contains("https://tr.rbxcdn.com/icon.png"), "Discord RPC deve exibir o ícone do jogo.");
+    Assert(leagueGameJson.Contains("Entrar no Servidor"), "Discord RPC deve incluir botão Entrar no Servidor.");
+    Assert(leagueGameJson.Contains("roblox://experiences/start?placeId=123456789\\u0026gameInstanceId=11111111-2222-3333-4444-555555555555")
+        || leagueGameJson.Contains("roblox://experiences/start?placeId=123456789&gameInstanceId=11111111-2222-3333-4444-555555555555"),
+        "Discord RPC deve incluir deep link do servidor.");
+    Assert(leagueGameJson.Contains("https://www.roblox.com/games/123456789"), "Discord RPC deve incluir botão Página do Jogo.");
+
+    var freeGameJson = DiscordRichPresencePipe.BuildGameActivityJson(EditionKind.FreeStyle, mockSession, 4321);
+    Assert(freeGameJson.Contains("Jogando via PilotStrap (FREESTYLE)"), "Discord RPC FreeStyle deve exibir a edição no State.");
 
     Console.WriteLine("TODOS OS TESTES DO PILOTSTRAP PASSARAM COM SUCESSO.");
 }
