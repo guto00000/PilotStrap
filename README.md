@@ -3,7 +3,6 @@
 </p>
 
 # PilotStrap — dead Pilot 
-- NAO eu nao me sinto feliz de usar ia na foto
 Bootstrapper open-source de Roblox em C# (.NET 8 / WPF), projetado com dois executáveis independentes, isolamento total de diretórios e foco em transparência para auditoria de ligas competitivas (como **Azure Latch**).
 
 <p align="center">
