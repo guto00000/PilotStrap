@@ -16,7 +16,7 @@
     <Description>PilotStrap Competitive Roblox Bootstrapper (Leagues Edition)</Description>
     <Authors>Augusto (Mango Inc / Pilot Store)</Authors>
     <Copyright>Copyright © 2026 Mango Inc / Pilot Store</Copyright>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets\leagues.ico" />

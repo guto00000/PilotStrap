@@ -21,6 +21,10 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        // Destaque Fluent (WPF-UI) na cor da edição: toggles ligados, foco e seleção.
+        Wpf.Ui.Appearance.ApplicationAccentColorManager.Apply(
+            System.Windows.Media.Color.FromRgb(0xB8, 0x66, 0xF7), Wpf.Ui.Appearance.ApplicationTheme.Dark);
+
         var policy = new FreeStyleEditionPolicy();
         var env = new IsolatedEnvironment(policy.IsolatedFolderName);
         var config = ClientAppSettingsManager.LoadConfig(env);

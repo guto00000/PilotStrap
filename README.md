@@ -178,5 +178,6 @@ Only artifacts built from the source code in this repository are signed, and eve
 ## Licença e avisos
 
 - Código sob a [licença MIT](LICENSE) © 2026 Mango Inc / Pilot Store.
+- Interface Fluent com [WPF-UI](https://github.com/lepoco/wpfui) © Leszek Pomianowski e colaboradores, licença MIT (a mesma base de controles usada por outros bootstrappers como o Voidstrap; nenhum código do Voidstrap é incluído).
 - ReShade © crosire, [BSD 3-Clause](https://github.com/crosire/reshade/blob/main/LICENSE.md) — baixado sob demanda, não incluído nos binários.
 - PilotStrap não é afiliado, endossado nem patrocinado pela Roblox Corporation ou pela Discord Inc. "Roblox" e "Discord" são marcas de seus respectivos donos.

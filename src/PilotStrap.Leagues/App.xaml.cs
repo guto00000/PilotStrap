@@ -17,6 +17,10 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        // Destaque Fluent (WPF-UI) na cor da edição: toggles ligados, foco e seleção.
+        Wpf.Ui.Appearance.ApplicationAccentColorManager.Apply(
+            System.Windows.Media.Color.FromRgb(0x22, 0xC5, 0x5E), Wpf.Ui.Appearance.ApplicationTheme.Dark);
+
         var policy = new LeaguesHardcodedPolicy();
         var env = new IsolatedEnvironment(policy.IsolatedFolderName);
         var config = ClientAppSettingsManager.LoadConfig(env);

@@ -8,13 +8,13 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <FontFamily x:Key="PilotIconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
-    <CornerRadius x:Key="PilotCardRadius">8</CornerRadius>
-    <CornerRadius x:Key="PilotControlRadius">6</CornerRadius>
+    <CornerRadius x:Key="PilotCardRadius">6</CornerRadius>
+    <CornerRadius x:Key="PilotControlRadius">4</CornerRadius>
 
     <!-- ===================== Tipografia ===================== -->
 
     <Style x:Key="PilotPageTitleText" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="24" />
+        <Setter Property="FontSize" Value="28" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
@@ -28,15 +28,15 @@
 
     <!-- Cabeçalho de categoria acima de um grupo de cards (estilo "Behaviour", "Rendering"...) -->
     <Style x:Key="PilotSectionHeaderText" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="17" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Margin" Value="2,0,0,8" />
+        <Setter Property="Margin" Value="2,6,0,10" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
 
     <Style x:Key="PilotSettingTitleText" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="13.5" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
@@ -65,36 +65,43 @@
         <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource PilotCardRadius}" />
-        <Setter Property="Padding" Value="18,16" />
+        <Setter Property="Padding" Value="16,14" />
         <Setter Property="SnapsToDevicePixels" Value="True" />
     </Style>
 
     <!-- Card que agrupa várias linhas de configuração (sem padding: cada linha tem o seu) -->
-    <Style x:Key="PilotSettingsGroupStyle" TargetType="Border" BasedOn="{StaticResource PilotCardStyle}">
+    <Style x:Key="PilotSettingsGroupStyle" TargetType="Border">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="0" />
-        <Setter Property="Margin" Value="0,0,0,22" />
+        <Setter Property="Margin" Value="0,0,0,18" />
     </Style>
 
     <!-- Linha: descrição à esquerda, controle à direita, divisor sutil embaixo -->
     <Style x:Key="PilotSettingRowStyle" TargetType="Border">
-        <Setter Property="Padding" Value="18,14" />
-        <Setter Property="MinHeight" Value="64" />
-        <Setter Property="BorderThickness" Value="0,0,0,1" />
-        <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
-        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="16,12" />
+        <Setter Property="MinHeight" Value="68" />
+        <Setter Property="Margin" Value="0,0,0,4" />
+        <Setter Property="CornerRadius" Value="{StaticResource PilotCardRadius}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+        <Setter Property="Background" Value="{DynamicResource CardSurfaceBrush}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource CardHoverBrush}" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
-    <Style x:Key="PilotSettingRowLastStyle" TargetType="Border" BasedOn="{StaticResource PilotSettingRowStyle}">
-        <Setter Property="BorderThickness" Value="0" />
-    </Style>
+    <Style x:Key="PilotSettingRowLastStyle" TargetType="Border" BasedOn="{StaticResource PilotSettingRowStyle}" />
 
     <!-- Ícone quadrado à esquerda de uma linha -->
     <Style x:Key="PilotRowIconBoxStyle" TargetType="Border">
-        <Setter Property="Width" Value="36" />
-        <Setter Property="Height" Value="36" />
+        <Setter Property="Width" Value="30" />
+        <Setter Property="Height" Value="30" />
         <Setter Property="CornerRadius" Value="{StaticResource PilotControlRadius}" />
-        <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-        <Setter Property="Margin" Value="0,0,14,0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Margin" Value="0,0,12,0" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
@@ -596,21 +603,6 @@
         </Grid>
     </ControlTemplate>
 
-    <Style TargetType="ScrollBar">
-        <Setter Property="SnapsToDevicePixels" Value="True" />
-        <Setter Property="Width" Value="10" />
-        <Setter Property="MinWidth" Value="0" />
-        <Setter Property="Height" Value="Auto" />
-        <Setter Property="Template" Value="{StaticResource PilotVerticalScrollBarTemplate}" />
-        <Style.Triggers>
-            <Trigger Property="Orientation" Value="Horizontal">
-                <Setter Property="Width" Value="Auto" />
-                <Setter Property="Height" Value="10" />
-                <Setter Property="MinHeight" Value="0" />
-                <Setter Property="Template" Value="{StaticResource PilotHorizontalScrollBarTemplate}" />
-            </Trigger>
-        </Style.Triggers>
-    </Style>
 
     <!-- ===================== Janela: barra de título própria ===================== -->
 
@@ -794,24 +786,4 @@
         </Border>
     </DataTemplate>
 
-    <!-- Tooltip escuro (implícito) -->
-    <Style TargetType="ToolTip">
-        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-        <Setter Property="Background" Value="{DynamicResource SlateElevatedBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
-        <Setter Property="FontSize" Value="12" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="ToolTip">
-                    <Border Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="4"
-                            Padding="8,5">
-                        <ContentPresenter />
-                    </Border>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
 </ResourceDictionary>

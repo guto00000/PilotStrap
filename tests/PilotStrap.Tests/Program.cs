@@ -475,7 +475,7 @@ try
         var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(asm.Location);
         Assert(info.CompanyName == "Mango Inc / Pilot Store", $"CompanyName de {asm.GetName().Name} deve ser Mango Inc / Pilot Store (obtido '{info.CompanyName}').");
         Assert(info.LegalCopyright?.Contains("Mango Inc / Pilot Store") == true, $"Copyright de {asm.GetName().Name} deve citar Mango Inc / Pilot Store.");
-        Assert(info.FileVersion?.StartsWith("1.2.0") == true, $"FileVersion de {asm.GetName().Name} deve ser 1.2.0 (obtido '{info.FileVersion}').");
+        Assert(info.FileVersion?.StartsWith("1.3.0") == true, $"FileVersion de {asm.GetName().Name} deve ser 1.3.0 (obtido '{info.FileVersion}').");
     }
 
     Console.WriteLine("TODOS OS TESTES DO PILOTSTRAP PASSARAM COM SUCESSO.");
