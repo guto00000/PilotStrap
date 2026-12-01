@@ -603,7 +603,7 @@ public sealed partial class ReShadeManager : IDisposable
     private static HttpClient CreateHttpClient()
     {
         var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("PilotStrap-FreeStyle/1.3");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("PilotStrap-FreeStyle/1.4");
         return http;
     }
 
