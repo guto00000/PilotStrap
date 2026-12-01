@@ -7,6 +7,7 @@ Bootstrapper open-source de Roblox em C# (.NET 8 / WPF), projetado com dois exec
 
 <p align="center">
   <a href="https://github.com/guto00000/PilotStrap/releases/latest"><b>⬇ Baixar a última versão</b></a> ·
+  <a href="#league--pc-check-staff-notice">League &amp; PC Check staff</a> ·
   <a href="#code-signing-policy">Code signing policy</a> ·
   <a href="#privacy-policy--política-de-privacidade">Privacy policy</a> ·
   <a href="LICENSE">Licença MIT</a>
@@ -48,6 +49,11 @@ Requisitos: Windows 10/11 x64.
 | **Status no Discord Rich Presence** | Jogo atual + `Jogando via PilotStrap (LEAGUE)` | Jogo atual + `Jogando via PilotStrap (FREESTYLE)` |
 | **Relatório SHA-256 (`AuditReport.json`)** | `%localappdata%\PilotStrapLeagues\Logs\AuditReport.json` (`.\PilotStrap-Leagues.exe --audit`) | `%localappdata%\PilotStrapFreeStyle\Logs\AuditReport.json` |
 | **ReShade / DLL proxy** | **Bloqueado**: zero código de ReShade no binário; qualquer `dxgi.dll`, `d3d*.dll`, `ReShade.ini` ou `reshade-shaders` em `Versions\*` é removido, registrado em `RemovedForeignModules` e o launch é recusado se não puder ser removido | Opcional: ReShade oficial (reshade.me) instalado como `dxgi.dll` só em `%localappdata%\PilotStrapFreeStyle\Versions\<versão>` |
+
+### League & PC Check Staff Notice
+
+> [!IMPORTANT]
+> If any player in your Azure Latch (AZL) or competitive league is using PilotStrap Leagues and your organization introduces new FastFlag restrictions or compliance rules, contact me on Discord (@blue_nade) or via email (augusto@dead-pilot.org) so I can update the hard-coded policy and release a compliant build.
 
 ## 1. Arquitetura e Isolamento de Diretórios
 
