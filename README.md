@@ -116,6 +116,16 @@ dotnet publish src\PilotStrap.Leagues\PilotStrap.Leagues.csproj -c Release -r wi
 dotnet publish src\PilotStrap.FreeStyle\PilotStrap.FreeStyle.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish\freestyle
 ```
 
+### Builds automáticos (GitHub Actions)
+
+O workflow [`.github/workflows/build.yml`](.github/workflows/build.yml) gera os binários oficiais de forma verificável, direto deste repositório:
+
+- **Push / pull request na `main`**: restore, build, suíte de auditoria, publish das duas edições (single-file, self-contained, `win-x64`), conferência dos metadados (`Mango Inc / Pilot Store` + versão) e artefato `PilotStrap-<versão>-unsigned` com os dois `.exe` e o `SHA256SUMS.txt`.
+- **Tag `v<versão>`** (precisa bater com o `<Version>` dos `.csproj`): faz o mesmo e cria uma release em **rascunho** com os `.exe`, para revisar e publicar à mão.
+- **Assinatura**: o job *Assinatura (SignPath Foundation)* liga sozinho quando o repositório tiver a variável `SIGNPATH_ORGANIZATION_ID` e o segredo `SIGNPATH_API_TOKEN` (*Settings › Secrets and variables › Actions*). Os slugs podem ser ajustados com as variáveis `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG` e `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG`. Cada pedido de assinatura é aprovado manualmente na SignPath.
+
+As duas edições continuam separadas de propósito, cada uma com nome de produto próprio nos metadados: **PilotStrap — Leagues Edition** para jogos profissionais/ligas de Roblox (PC Check) e **PilotStrap — FreeStyle Edition** para o Roblox normal.
+
 Argumentos de linha de comando: `--settings` (abre direto as configurações), `--play` (inicia o Roblox), `--audit` (Leagues: gera o relatório e sai), `--sanitize-only` (aplica as configurações e sai).
 
 ## 6. Alterações no sistema

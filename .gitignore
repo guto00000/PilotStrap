@@ -8,3 +8,4 @@ obj/
 publish/
 artifacts/
 *.bak
+out/

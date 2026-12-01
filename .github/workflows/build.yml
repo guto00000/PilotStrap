@@ -1,0 +1,157 @@
+# Build verificável do PilotStrap (as duas edições: Leagues para ligas/competitivo e FreeStyle para Roblox normal).
+#
+# - Todo push/PR na main: compila, roda a suíte de auditoria, publica os dois .exe (single-file, win-x64,
+#   self-contained) e anexa como artefato com o SHA256SUMS.txt.
+# - Tag "v*" (ex.: v1.3.0): faz o mesmo e cria uma release em RASCUNHO com os .exe, para revisar e publicar à mão.
+# - Assinatura SignPath: liga sozinha quando a variável SIGNPATH_ORGANIZATION_ID e o segredo SIGNPATH_API_TOKEN
+#   existirem no repositório (Settings › Secrets and variables › Actions). Até lá os binários saem sem assinatura.
+
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  CONFIGURATION: Release
+  RUNTIME: win-x64
+
+jobs:
+  build:
+    name: Build, testes e publish
+    runs-on: windows-latest
+    outputs:
+      artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+      version: ${{ steps.version.outputs.version }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Instalar .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Versão do projeto
+        id: version
+        shell: pwsh
+        run: |
+          [xml]$proj = Get-Content src/PilotStrap.Leagues/PilotStrap.Leagues.csproj
+          $version = ($proj.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
+          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -ne "v$version") {
+            throw "A tag ${{ github.ref_name }} não bate com a versão do projeto ($version)."
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "PilotStrap $version"
+
+      - name: Restore
+        run: dotnet restore PilotStrap.sln
+
+      - name: Build
+        run: dotnet build PilotStrap.sln -c ${{ env.CONFIGURATION }} --no-restore -p:ContinuousIntegrationBuild=true
+
+      - name: Testes (suíte de auditoria)
+        run: dotnet test PilotStrap.sln -c ${{ env.CONFIGURATION }} --no-build
+
+      - name: Publish Leagues (ligas / competitivo)
+        run: >
+          dotnet publish src/PilotStrap.Leagues/PilotStrap.Leagues.csproj
+          -c ${{ env.CONFIGURATION }} -r ${{ env.RUNTIME }} --self-contained true
+          -p:PublishSingleFile=true -p:ContinuousIntegrationBuild=true -p:DebugType=none
+          -o out/unsigned
+
+      - name: Publish FreeStyle (Roblox normal)
+        run: >
+          dotnet publish src/PilotStrap.FreeStyle/PilotStrap.FreeStyle.csproj
+          -c ${{ env.CONFIGURATION }} -r ${{ env.RUNTIME }} --self-contained true
+          -p:PublishSingleFile=true -p:ContinuousIntegrationBuild=true -p:DebugType=none
+          -o out/unsigned
+
+      - name: Conferir metadados e gerar SHA256SUMS
+        shell: pwsh
+        run: |
+          $exes = "out/unsigned/PilotStrap-Leagues.exe", "out/unsigned/PilotStrap-FreeStyle.exe"
+          foreach ($exe in $exes) {
+            $info = (Get-Item $exe).VersionInfo
+            if ($info.CompanyName -ne "Mango Inc / Pilot Store") { throw "$exe sem CompanyName correto." }
+            if (-not $info.FileVersion.StartsWith("${{ steps.version.outputs.version }}")) { throw "$exe com versão $($info.FileVersion)." }
+            Write-Host "$((Split-Path $exe -Leaf)) | $($info.ProductName) | $($info.FileVersion)"
+          }
+          # Mantém só os dois executáveis no artefato.
+          Get-ChildItem out/unsigned -Exclude *.exe | Remove-Item -Recurse -Force
+          $lines = foreach ($exe in $exes) { "{0}  {1}" -f (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower(), (Split-Path $exe -Leaf) }
+          [IO.File]::WriteAllText("out/unsigned/SHA256SUMS.txt", ($lines -join "`n") + "`n")
+          Get-Content out/unsigned/SHA256SUMS.txt
+
+      - name: Enviar artefato (sem assinatura)
+        id: upload-unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: PilotStrap-${{ steps.version.outputs.version }}-unsigned
+          path: out/unsigned/
+          if-no-files-found: error
+
+  sign:
+    name: Assinatura (SignPath Foundation)
+    needs: build
+    # Só roda depois que o projeto for aceito e configurado na SignPath (variáveis/segredo abaixo).
+    if: vars.SIGNPATH_ORGANIZATION_ID != '' && github.event_name != 'pull_request'
+    runs-on: windows-latest
+    steps:
+      - name: Enviar pedido de assinatura
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'PilotStrap' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG || 'initial' }}
+          github-artifact-id: ${{ needs.build.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: out/signed
+
+      - name: Enviar artefato assinado
+        uses: actions/upload-artifact@v4
+        with:
+          name: PilotStrap-${{ needs.build.outputs.version }}-signed
+          path: out/signed/
+          if-no-files-found: error
+
+  release:
+    name: Release em rascunho
+    needs: [build, sign]
+    # Em tags v*: usa os binários assinados se a assinatura rodou; senão, os sem assinatura.
+    if: always() && needs.build.result == 'success' && github.ref_type == 'tag' && (needs.sign.result == 'success' || needs.sign.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Baixar artefato
+        uses: actions/download-artifact@v4
+        with:
+          name: PilotStrap-${{ needs.build.outputs.version }}-${{ needs.sign.result == 'success' && 'signed' || 'unsigned' }}
+          path: dist
+
+      - name: Criar release em rascunho
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" dist/* \
+            --repo "${{ github.repository }}" \
+            --draft \
+            --title "PilotStrap ${{ github.ref_name }}" \
+            --notes "Build automático do commit ${{ github.sha }} (${{ needs.sign.result == 'success' && 'assinado via SignPath' || 'sem assinatura' }}). Revise as notas e publique."
