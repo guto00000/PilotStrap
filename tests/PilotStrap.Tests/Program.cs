@@ -6,6 +6,7 @@ using PilotStrap.Core.Deployment;
 using PilotStrap.Core.Models;
 using PilotStrap.Core.Telemetry;
 using PilotStrap.FreeStyle.Policy;
+using PilotStrap.FreeStyle.ReShade;
 using PilotStrap.Leagues.Security;
 
 static void Assert(bool condition, string message)
@@ -186,13 +187,296 @@ try
     Assert(leagueGameJson.Contains("Jogando via PilotStrap (LEAGUE)"), "Discord RPC Leagues deve exibir a edição no State.");
     Assert(leagueGameJson.Contains("https://tr.rbxcdn.com/icon.png"), "Discord RPC deve exibir o ícone do jogo.");
     Assert(leagueGameJson.Contains("Entrar no Servidor"), "Discord RPC deve incluir botão Entrar no Servidor.");
-    Assert(leagueGameJson.Contains("roblox://experiences/start?placeId=123456789\\u0026gameInstanceId=11111111-2222-3333-4444-555555555555")
-        || leagueGameJson.Contains("roblox://experiences/start?placeId=123456789&gameInstanceId=11111111-2222-3333-4444-555555555555"),
-        "Discord RPC deve incluir deep link do servidor.");
-    Assert(leagueGameJson.Contains("https://www.roblox.com/games/123456789"), "Discord RPC deve incluir botão Página do Jogo.");
+    // O Discord só aceita http(s) em botões: o "Entrar no Servidor" usa a página oficial de start.
+    using (var rpcDoc = JsonDocument.Parse(leagueGameJson))
+    {
+        var activity = rpcDoc.RootElement.GetProperty("args").GetProperty("activity");
+        var buttonsJson = activity.GetProperty("buttons").EnumerateArray().ToList();
+        Assert(buttonsJson.Count == 2, "Discord RPC deve ter 2 botões (Entrar no Servidor + Página do Jogo).");
+        foreach (var b in buttonsJson)
+        {
+            var url = b.GetProperty("url").GetString() ?? string.Empty;
+            Assert(url.StartsWith("https://", StringComparison.Ordinal), $"Botão do Discord precisa de URL https (obtido: {url}).");
+            Assert((b.GetProperty("label").GetString() ?? string.Empty).Length <= 32, "Label de botão do Discord deve ter no máximo 32 caracteres.");
+        }
+
+        Assert(buttonsJson[0].GetProperty("url").GetString() ==
+               "https://www.roblox.com/games/start?placeId=123456789&gameInstanceId=11111111-2222-3333-4444-555555555555",
+            "Botão Entrar no Servidor deve apontar para o servidor exato (placeId + gameInstanceId).");
+        Assert(buttonsJson[1].GetProperty("url").GetString() == "https://www.roblox.com/games/123456789",
+            "Discord RPC deve incluir botão Página do Jogo.");
+
+        var assets = activity.GetProperty("assets");
+        Assert(assets.GetProperty("small_text").GetString()!.Contains("LEAGUE"), "Tag da edição Leagues deve aparecer no ícone pequeno.");
+        Assert(activity.GetProperty("timestamps").GetProperty("start").GetInt64() == mockSession.DetectedAtUtc.ToUnixTimeSeconds(),
+            "O cronômetro do Discord deve usar o horário de entrada na partida.");
+    }
 
     var freeGameJson = DiscordRichPresencePipe.BuildGameActivityJson(EditionKind.FreeStyle, mockSession, 4321);
     Assert(freeGameJson.Contains("Jogando via PilotStrap (FREESTYLE)"), "Discord RPC FreeStyle deve exibir a edição no State.");
+    Assert(freeGameJson.Contains("NOT FOR ANY SERIUS GAME TYPE"), "Tag da edição FreeStyle deve aparecer na presença.");
+
+    // Sessão sem JobId válido: só o botão Página do Jogo
+    var noJobJson = DiscordRichPresencePipe.BuildGameActivityJson(EditionKind.FreeStyle, mockSession with { JobId = "N/A" }, 1);
+    Assert(!noJobJson.Contains("gameInstanceId"), "Sem JobId não deve existir botão Entrar no Servidor.");
+
+    // 11. Parser de log do RobloxActivityWatcher (entrada, IP UDMUX, horário real e saída)
+    const string joinLog =
+        "2026-12-01T10:00:00.000Z,1.0,1a2b,6 [FLog::Output] Settings loaded\n" +
+        "2026-12-01T10:00:05.250Z,6.2,1a2b,6 [FLog::Output] ! Joining game '11111111-2222-3333-4444-555555555555' place 123456789 at 10.0.0.5\n" +
+        "2026-12-01T10:00:06.000Z,7.0,1a2b,6 [FLog::Network] UDMUX Address = 128.116.50.7, Port = 55555 | RCC Server Address = 10.0.0.5, Port = 1\n";
+    var parsed = RobloxActivityWatcher.ParseLog(joinLog, "mock.log", DateTimeOffset.UnixEpoch);
+    Assert(parsed is not null, "Log com entrada em jogo deve gerar sessão.");
+    Assert(parsed!.PlaceId == "123456789", "PlaceId deve vir da linha de entrada.");
+    Assert(parsed.JobId == "11111111-2222-3333-4444-555555555555", "JobId deve vir da linha de entrada.");
+    Assert(parsed.ServerIp == "128.116.50.7", "IP deve preferir o endereço UDMUX.");
+    Assert(parsed.DetectedAtUtc == new DateTimeOffset(2026, 12, 1, 10, 0, 5, 250, TimeSpan.Zero),
+        $"Horário da sessão deve ser o da linha de entrada (obtido {parsed.DetectedAtUtc:O}).");
+
+    var leftLog = joinLog + "2026-12-01T10:30:00.000Z,9.0,1a2b,6 [FLog::Network] Time to disconnect replication data: 0.01\n";
+    Assert(RobloxActivityWatcher.ParseLog(leftLog, "mock.log", DateTimeOffset.UnixEpoch) is null,
+        "Depois de sair da partida não deve existir sessão ativa.");
+
+    var rejoinLog = leftLog +
+        "2026-12-01T10:31:00.000Z,9.5,1a2b,6 [FLog::Output] ! Joining game '99999999-8888-7777-6666-555555555555' place 42 at 10.0.0.9\n";
+    var rejoined = RobloxActivityWatcher.ParseLog(rejoinLog, "mock.log", DateTimeOffset.UnixEpoch);
+    Assert(rejoined is not null && rejoined.PlaceId == "42" && rejoined.ServerIp == "10.0.0.9",
+        "Nova entrada depois de sair deve virar a sessão atual.");
+    Assert(RobloxActivityWatcher.ParseLog("sem nada relevante", "mock.log", DateTimeOffset.UnixEpoch) is null,
+        "Log sem entrada em jogo não deve gerar sessão.");
+
+    // 12. SafeZipExtractor: nomes com ':' (drive / Alternate Data Stream) são bloqueados
+    var adsTarget = Path.Combine(tempBase, "zip_ads_test");
+    using (var ms = new MemoryStream())
+    {
+        using (var archive = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using (var w = new StreamWriter(archive.CreateEntry("ok/file.txt").Open())) { w.Write("ok"); }
+            using (var w = new StreamWriter(archive.CreateEntry("evil.txt:hidden").Open())) { w.Write("ads"); }
+            using (var w = new StreamWriter(archive.CreateEntry("C:/Windows/evil.dll").Open())) { w.Write("drive"); }
+        }
+
+        ms.Position = 0;
+        var adsResult = SafeZipExtractor.ExtractToDirectory(ms, adsTarget);
+        Assert(adsResult.ExtractedFiles == 1 && adsResult.SkippedUnsafeEntries == 2,
+            $"Entradas com ':' devem ser bloqueadas (extraídos {adsResult.ExtractedFiles}, bloqueados {adsResult.SkippedUnsafeEntries}).");
+        Assert(!Directory.EnumerateFiles(adsTarget, "*.part", SearchOption.AllDirectories).Any(), "Nenhum .part pode sobrar após a extração.");
+    }
+
+    // 13. Leagues: trava anti-ReShade / DLL proxy (remove, registra e reprova a auditoria)
+    var leaguesVersionDir = leaguesEnv.GetVersionDirectory("version-pcchecktest");
+    Directory.CreateDirectory(Path.Combine(leaguesVersionDir, "reshade-shaders", "Shaders"));
+    File.WriteAllText(Path.Combine(leaguesVersionDir, "RobloxPlayerBeta.exe"), "fake-client");
+    File.WriteAllText(Path.Combine(leaguesVersionDir, "dxgi.dll"), "MZ-proxy");
+    File.WriteAllText(Path.Combine(leaguesVersionDir, "d3d11.dll"), "MZ-proxy");
+    File.WriteAllText(Path.Combine(leaguesVersionDir, "ReShade.ini"), "[GENERAL]");
+    var guardReport = leaguesPolicy.SanitizeAndPersist(leaguesEnv, leagueConfig);
+    Assert(guardReport.RemovedForeignModules.Count == 4, $"Leagues deve remover 4 itens proibidos (removidos: {guardReport.RemovedForeignModules.Count}).");
+    Assert(!guardReport.PassedAudit, "Encontrar ReShade/DLL proxy deve reprovar o PassedAudit.");
+    Assert(!File.Exists(Path.Combine(leaguesVersionDir, "dxgi.dll")) && !File.Exists(Path.Combine(leaguesVersionDir, "ReShade.ini"))
+           && !Directory.Exists(Path.Combine(leaguesVersionDir, "reshade-shaders")), "Arquivos de ReShade devem sumir da versão Leagues.");
+    Assert(File.Exists(Path.Combine(leaguesVersionDir, "RobloxPlayerBeta.exe")), "O guard não pode apagar arquivos do cliente.");
+    Assert(File.ReadAllText(leaguesEnv.AuditReportPath).Contains("RemovedForeignModules"), "AuditReport.json deve registrar os módulos removidos.");
+    Assert(LeaguesHardcodedPolicy.ContainsBlacklistedSubstring("DFIntTaskSchedulerTargetFps") == false, "Sanidade da blacklist.");
+
+    File.WriteAllText(Path.Combine(leaguesVersionDir, "dxgi.dll"), "MZ-proxy");
+    using (File.Open(Path.Combine(leaguesVersionDir, "dxgi.dll"), FileMode.Open, FileAccess.Read, FileShare.None))
+    {
+        bool blocked = false;
+        try
+        {
+            LeaguesClientIntegrityGuard.EnsureLaunchAllowedAsync(leaguesEnv, leaguesVersionDir).GetAwaiter().GetResult();
+        }
+        catch (InvalidOperationException)
+        {
+            blocked = true;
+        }
+
+        Assert(blocked, "Launch da Leagues deve ser bloqueado se uma DLL proxy não puder ser removida.");
+    }
+
+    LeaguesClientIntegrityGuard.EnsureLaunchAllowedAsync(leaguesEnv, leaguesVersionDir).GetAwaiter().GetResult();
+    Assert(!File.Exists(Path.Combine(leaguesVersionDir, "dxgi.dll")), "Depois de liberado o arquivo, o guard deve removê-lo e permitir o launch.");
+
+    // 14. Leagues não contém nenhum código de ReShade (nem tipos, nem referência ao namespace do FreeStyle)
+    Assert(!typeof(LeaguesHardcodedPolicy).Assembly.GetTypes().Any(t => t.FullName!.Contains("ReShade", StringComparison.OrdinalIgnoreCase)),
+        "O assembly PilotStrap-Leagues não pode conter tipos de ReShade.");
+    Assert(!typeof(LeaguesHardcodedPolicy).Assembly.GetReferencedAssemblies().Any(a => a.Name == "PilotStrap-FreeStyle"),
+        "PilotStrap-Leagues não pode referenciar o assembly do FreeStyle.");
+    if (Directory.Exists(srcRoot))
+    {
+        foreach (var csFile in Directory.GetFiles(Path.Combine(srcRoot, "PilotStrap.Leagues"), "*.cs", SearchOption.AllDirectories)
+                     .Concat(Directory.GetFiles(Path.Combine(srcRoot, "PilotStrap.Core"), "*.cs", SearchOption.AllDirectories)))
+        {
+            var content = File.ReadAllText(csFile);
+            Assert(!content.Contains("ReShadeManager", StringComparison.Ordinal) && !content.Contains("PilotStrap.FreeStyle", StringComparison.Ordinal),
+                $"Código de ReShade/FreeStyle encontrado fora do FreeStyle: {csFile}");
+        }
+    }
+
+    // 15. ReShade (FreeStyle): extração da DLL do instalador, aplicar, preset e remover
+    var fakeDll = new byte[] { (byte)'M', (byte)'Z', 0x90, 0x00, 1, 2, 3, 4 };
+    byte[] fakeSetup;
+    using (var zipMs = new MemoryStream())
+    {
+        using (var archive = new ZipArchive(zipMs, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using var es = archive.CreateEntry("ReShade64.dll").Open();
+            es.Write(fakeDll);
+        }
+
+        // Simula o .exe do instalador: um stub PE com o .zip anexado no fim
+        var stub = new byte[4096];
+        stub[0] = (byte)'M';
+        stub[1] = (byte)'Z';
+        fakeSetup = stub.Concat(zipMs.ToArray()).ToArray();
+    }
+
+    var extractedDll = ReShadeManager.ExtractDllFromSetup(fakeSetup);
+    Assert(extractedDll is not null && extractedDll.SequenceEqual(fakeDll), "ReShade64.dll deve ser extraído do instalador (zip anexado).");
+    Assert(ReShadeManager.ExtractDllFromSetup(new byte[] { 1, 2, 3 }) is null, "Instalador inválido não deve gerar DLL.");
+
+    using (var reshade = new ReShadeManager(freeEnv))
+    {
+        Assert(reshade.RootDirectory.StartsWith(freeEnv.RootDirectory, StringComparison.OrdinalIgnoreCase), "ReShade deve ficar na pasta isolada do FreeStyle.");
+        Assert(reshade.ListPresetFiles().Contains(ReShadeManager.DefaultPresetFileName), "Presets prontos devem ser criados.");
+
+        File.WriteAllBytes(reshade.DllCachePath, extractedDll!);
+        reshade.Settings.DllSha256 = Convert.ToHexString(SHA256.HashData(extractedDll!));
+        Directory.CreateDirectory(reshade.ShadersDirectory);
+        File.WriteAllText(Path.Combine(reshade.ShadersDirectory, "LumaSharpen.fx"), "// fx");
+        File.WriteAllText(Path.Combine(reshade.ShadersDirectory, "Vibrance.fx"), "// fx");
+
+        var custom = reshade.CreateCustomPreset(new[] { "Vibrance.fx", "LumaSharpen.fx", "NaoExiste.fx" });
+        var customText = File.ReadAllText(Path.Combine(reshade.PresetsDirectory, custom));
+        Assert(customText.Contains("Techniques=Vibrance@Vibrance.fx,LumaSharpen@LumaSharpen.fx"), "Preset personalizado deve listar só shaders instalados, na ordem.");
+        Assert(reshade.Settings.PresetFileName == ReShadeManager.CustomPresetFileName, "Preset criado deve ficar selecionado.");
+
+        var freeVersionDir = freeEnv.GetVersionDirectory("version-reshadetest");
+        Directory.CreateDirectory(freeVersionDir);
+        reshade.SetEnabled(true);
+        reshade.PreLaunchAsync(freeVersionDir).GetAwaiter().GetResult();
+        Assert(File.ReadAllBytes(Path.Combine(freeVersionDir, ReShadeManager.ProxyDllName)).SequenceEqual(fakeDll), "ReShade deve ser instalado como dxgi.dll na versão FreeStyle.");
+        var ini = File.ReadAllText(Path.Combine(freeVersionDir, ReShadeManager.IniFileName));
+        Assert(ini.Contains("EffectSearchPaths=" + reshade.ShadersDirectory) && ini.Contains("PresetPath=" + Path.Combine(reshade.PresetsDirectory, custom)),
+            "ReShade.ini deve apontar para shaders e preset da pasta isolada.");
+
+        var importSrc = Path.Combine(tempBase, "meu preset.ini");
+        File.WriteAllText(importSrc, "Techniques=LumaSharpen@LumaSharpen.fx\n");
+        Assert(reshade.ImportPreset(importSrc) == "meu preset.ini", "Importar preset deve copiar e selecionar.");
+        var badSrc = Path.Combine(tempBase, "nao-e-preset.ini");
+        File.WriteAllText(badSrc, "qualquer coisa");
+        bool rejected = false;
+        try { reshade.ImportPreset(badSrc); } catch (InvalidOperationException) { rejected = true; }
+        Assert(rejected, "Arquivo sem Techniques= não pode ser importado como preset.");
+
+        bool outsideBlocked = false;
+        try { reshade.ApplyToVersion(leaguesVersionDir); } catch (InvalidOperationException) { outsideBlocked = true; }
+        Assert(outsideBlocked && !File.Exists(Path.Combine(leaguesVersionDir, "dxgi.dll")),
+            "O ReShade do FreeStyle nunca pode ser aplicado fora das versões do FreeStyle (ex.: pasta da Leagues).");
+
+        reshade.SetEnabled(false);
+        reshade.PreLaunchAsync(freeVersionDir).GetAwaiter().GetResult();
+        Assert(!File.Exists(Path.Combine(freeVersionDir, ReShadeManager.ProxyDllName)) && !File.Exists(Path.Combine(freeVersionDir, ReShadeManager.IniFileName)),
+            "Desativar deve remover dxgi.dll e ReShade.ini da versão.");
+
+        reshade.SetEnabled(true);
+        reshade.ApplyToVersion(freeVersionDir);
+        reshade.Uninstall();
+        Assert(!File.Exists(Path.Combine(freeVersionDir, ReShadeManager.ProxyDllName)) && !reshade.IsDllReady && !reshade.Settings.Enabled,
+            "Desinstalar deve limpar versões, DLL e desativar.");
+        Assert(reshade.ListPresetFiles().Contains("meu preset.ini"), "Desinstalar mantém os presets do usuário.");
+    }
+
+    // 16. Shaders: pacote no formato do GitHub (reshade-shaders-slim/Shaders, /Textures)
+    using (var reshade = new ReShadeManager(freeEnv))
+    using (var shaderZip = new MemoryStream())
+    {
+        using (var archive = new ZipArchive(shaderZip, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using (var w = new StreamWriter(archive.CreateEntry("reshade-shaders-slim/Shaders/FXAA.fx").Open())) { w.Write("// fx"); }
+            using (var w = new StreamWriter(archive.CreateEntry("reshade-shaders-slim/Shaders/ReShade.fxh").Open())) { w.Write("// h"); }
+            using (var w = new StreamWriter(archive.CreateEntry("reshade-shaders-slim/Textures/noise.png").Open())) { w.Write("png"); }
+            using (var w = new StreamWriter(archive.CreateEntry("../../escape.fx").Open())) { w.Write("x"); }
+        }
+
+        reshade.InstallShaderPackage(shaderZip.ToArray());
+        Assert(reshade.ListShaderFiles().SequenceEqual(new[] { "FXAA.fx" }), "Shaders devem ser instalados a partir da pasta Shaders do pacote.");
+        Assert(File.Exists(Path.Combine(reshade.TexturesDirectory, "noise.png")), "Texturas devem ser instaladas.");
+    }
+
+    // 18. Discord RPC: jogo em destaque + strap em uso (state, ícone grande e ícone pequeno)
+    using (var doc = JsonDocument.Parse(DiscordRichPresencePipe.BuildGameActivityJson(EditionKind.FreeStyle, mockSession, 1)))
+    {
+        var activity = doc.RootElement.GetProperty("args").GetProperty("activity");
+        Assert(activity.GetProperty("details").GetString() == "Azure Latch", "O nome do jogo deve ser o details da presença.");
+        Assert(activity.GetProperty("state").GetString() == "Jogando via PilotStrap (FREESTYLE)", "O strap em uso deve aparecer no state.");
+        Assert(activity.GetProperty("status_display_type").GetInt32() == 2, "A lista de membros deve mostrar o nome do jogo (status_display_type = 2).");
+        Assert(activity.GetProperty("type").GetInt32() == 0, "Atividade deve ser do tipo Jogando.");
+        var largeText = activity.GetProperty("assets").GetProperty("large_text").GetString()!;
+        Assert(largeText.Contains("Azure Latch") && largeText.Contains("por Azure") && largeText.Contains("PilotStrap FREESTYLE"),
+            $"Ícone grande deve mostrar jogo, criador e strap (obtido '{largeText}').");
+    }
+
+    Assert(DiscordRichPresencePipe.DefaultClientId == "1577304071440961769", "O Rich Presence deve usar o app oficial Pilot strap por padrão.");
+    Assert(DiscordRichPresencePipe.BuildGameLargeText("Jogo", null, EditionKind.Leagues) == "Jogo • via PilotStrap LEAGUE",
+        "Sem criador, o texto do ícone grande mostra jogo e strap.");
+
+    // 19. Argumentos de protocolo (site e deep link) para a janela inicial
+    Assert(LaunchArguments.FindRobloxUri(new[] { "--x", "roblox-player:1+launchmode:play" }) == "roblox-player:1+launchmode:play", "Link roblox-player: deve ser reconhecido.");
+    Assert(LaunchArguments.FindRobloxUri(new[] { "roblox://experiences/start?placeId=1" }) == "roblox://experiences/start?placeId=1", "Deep link roblox:// deve ser reconhecido.");
+    Assert(LaunchArguments.FindRobloxUri(new[] { "--settings" }) is null && LaunchArguments.HasFlag(new[] { "--SETTINGS" }, "--settings"),
+        "Flags não são confundidas com links e comparam sem diferenciar maiúsculas.");
+    Assert(PilotStrap.Core.UI.RecentGameCard.BuildLaunchUri("42") == "roblox://experiences/start?placeId=42", "Botão Jogar deve abrir o place pelo deep link.");
+
+    // 20. Histórico "Continuar jogando": um por place, mais recente primeiro, limite, merge e persistência
+    var historyPath = Path.Combine(tempBase, "history", "recent-games.json");
+    var history = new GameHistoryStore(historyPath);
+    var t0 = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+    for (int i = 0; i < GameHistoryStore.MaxEntries + 3; i++)
+    {
+        history.Upsert(new RecentGame { PlaceId = (1000 + i).ToString(), Name = $"Place {1000 + i}", LastJoinedUtc = t0.AddMinutes(i) });
+    }
+
+    Assert(history.Items.Count == GameHistoryStore.MaxEntries, "Histórico deve guardar no máximo 12 jogos.");
+    Assert(history.Items[0].PlaceId == (1000 + GameHistoryStore.MaxEntries + 2).ToString(), "Mais recente deve vir primeiro.");
+    Assert(!history.Upsert(new RecentGame { PlaceId = "abc", Name = "x" }), "PlaceId inválido é ignorado.");
+
+    var newestId = history.Items[0].PlaceId;
+    Assert(history.Upsert(new RecentGame { PlaceId = newestId, UniverseId = "77", Name = "Jogo Real", Creator = "Criador", ThumbnailUrl = "https://tr.rbxcdn.com/t.png", LastJoinedUtc = t0 }),
+        "Metadados novos devem atualizar o jogo existente.");
+    var merged = history.Items.First(g => g.PlaceId == newestId);
+    Assert(merged.Name == "Jogo Real" && merged.Creator == "Criador" && merged.LastJoinedUtc > t0, "Merge mantém o horário mais recente e completa os dados.");
+    Assert(!history.Upsert(new RecentGame { PlaceId = newestId, Name = $"Place {newestId}", LastJoinedUtc = t0 }), "Nome genérico não sobrescreve o nome real.");
+
+    history.Save();
+    var reloaded = new GameHistoryStore(historyPath);
+    Assert(reloaded.Items.Count == GameHistoryStore.MaxEntries && reloaded.Items[0].Name == "Jogo Real", "Histórico deve persistir em disco.");
+
+    // 21. Semeadura pelos logs do Roblox (teleports = várias entradas; agrupa por place)
+    var fakeLogs = Path.Combine(tempBase, "roblox_logs");
+    Directory.CreateDirectory(fakeLogs);
+    File.WriteAllText(Path.Combine(fakeLogs, "0.1_20261201T100000Z_Player_ABC_last.log"),
+        "2026-12-01T10:00:00.000Z,1,a,6 [FLog::Output] ! Joining game '11111111-2222-3333-4444-555555555555' place 111 at 10.0.0.1\n" +
+        "2026-12-01T10:20:00.000Z,2,a,6 [FLog::Output] ! Joining game '11111111-2222-3333-4444-666666666666' place 222 at 10.0.0.2\n");
+    File.WriteAllText(Path.Combine(fakeLogs, "0.1_20261201T110000Z_Player_DEF_last.log"),
+        "2026-12-01T11:00:00.000Z,1,a,6 [FLog::Output] ! Joining game '11111111-2222-3333-4444-777777777777' place 111 at 10.0.0.3\n");
+    File.WriteAllText(Path.Combine(fakeLogs, "0.1_20261201T120000Z_Studio_XYZ_last.log"),
+        "2026-12-01T12:00:00.000Z,1,a,6 [FLog::Output] ! Joining game '11111111-2222-3333-4444-888888888888' place 999 at 10.0.0.9\n");
+    var scanned = GameHistoryStore.ScanRobloxLogs(fakeLogs);
+    Assert(scanned.Count == 2, $"Logs devem gerar 2 places distintos (ignora logs do Studio); obtido {scanned.Count}.");
+    Assert(scanned[0].PlaceId == "111" && scanned[0].JobId.EndsWith("777777777777"), "Place repetido usa a entrada mais recente.");
+    Assert(scanned[1].PlaceId == "222", "Ordem: mais recente primeiro.");
+    Assert(RobloxActivityWatcher.ParseAllJoins("nada", "x", DateTimeOffset.UnixEpoch).Count == 0, "Sem entradas, lista vazia.");
+
+    // 17. Metadados de versão dos executáveis (Mango Inc / Pilot Store)
+    foreach (var asm in new[] { typeof(LeaguesHardcodedPolicy).Assembly, typeof(FreeStyleEditionPolicy).Assembly, typeof(SafeZipExtractor).Assembly })
+    {
+        var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(asm.Location);
+        Assert(info.CompanyName == "Mango Inc / Pilot Store", $"CompanyName de {asm.GetName().Name} deve ser Mango Inc / Pilot Store (obtido '{info.CompanyName}').");
+        Assert(info.LegalCopyright?.Contains("Mango Inc / Pilot Store") == true, $"Copyright de {asm.GetName().Name} deve citar Mango Inc / Pilot Store.");
+        Assert(info.FileVersion?.StartsWith("1.2.0") == true, $"FileVersion de {asm.GetName().Name} deve ser 1.2.0 (obtido '{info.FileVersion}').");
+    }
 
     Console.WriteLine("TODOS OS TESTES DO PILOTSTRAP PASSARAM COM SUCESSO.");
 }

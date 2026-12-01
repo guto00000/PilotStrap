@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.IO;
 using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
@@ -6,15 +7,41 @@ using PilotStrap.Core.Models;
 
 namespace PilotStrap.Core.Telemetry;
 
+/// <summary>
+/// Cliente mínimo do IPC local do Discord (named pipe discord-ipc-N). Nunca lança exceção para quem
+/// chama: se o Discord fechar, a conexão é descartada e refeita no próximo <see cref="TryConnect"/>.
+/// </summary>
 public sealed class DiscordRichPresencePipe : IDisposable
 {
-    public const string DefaultClientId = "1005469189907173486";
+    /// <summary>
+    /// Application ID do app oficial "Pilot strap" no Discord (discord.com/developers). O nome desse
+    /// app aparece como "Jogando …"; o logo precisa estar em Rich Presence › Art Assets como "pilotstrap_logo".
+    /// Pode ser trocado por usuário em launcher.json (DiscordApplicationId).
+    /// </summary>
+    public const string DefaultClientId = "1577304071440961769";
     public const string LeaguesState = "Jogando via PilotStrap (LEAGUE)";
     public const string LeaguesDetails = "Leagues Edition | 240 FPS Cap";
     public const string FreeStyleState = "Jogando via PilotStrap (FREESTYLE)";
     public const string FreeStyleDetails = "FREESTYLE EDITION - NOT FOR ANY SERIUS GAME TYPE";
+    public const string LogoAssetKey = "pilotstrap_logo";
+    public const string JoinButtonLabel = "Entrar no Servidor";
+    public const string GamePageButtonLabel = "Página do Jogo";
 
+    private const int MaxTextLength = 128;
+    private const int MaxButtonLabelLength = 32;
+
+    private readonly string _clientId;
+    private readonly object _sync = new();
     private NamedPipeClientStream? _pipe;
+    private string? _lastActivityKey;
+    private DateTimeOffset _nextConnectAttemptUtc = DateTimeOffset.MinValue;
+
+    public DiscordRichPresencePipe(string clientId = DefaultClientId)
+    {
+        _clientId = string.IsNullOrWhiteSpace(clientId) ? DefaultClientId : clientId;
+    }
+
+    public bool IsConnected => _pipe is { IsConnected: true };
 
     public static (string Details, string State, string LargeText) GetPresenceForEdition(EditionKind edition)
     {
@@ -26,48 +53,68 @@ public sealed class DiscordRichPresencePipe : IDisposable
         };
     }
 
-    public bool TryConnect(string clientId = DefaultClientId)
+    /// <summary>Tag curta da edição, exibida no ícone pequeno da presença.</summary>
+    public static string GetEditionTag(EditionKind edition) => edition switch
     {
-        if (_pipe is { IsConnected: true })
-        {
-            return true;
-        }
+        EditionKind.Leagues => "PilotStrap LEAGUE • 240 FPS Cap",
+        EditionKind.FreeStyle => "PilotStrap FREESTYLE • NOT FOR ANY SERIUS GAME TYPE",
+        _ => "PilotStrap"
+    };
 
-        for (int i = 0; i < 10; i++)
+    public bool TryConnect(string? clientId = null)
+    {
+        lock (_sync)
         {
-            try
+            if (IsConnected)
             {
-                var pipe = new NamedPipeClientStream(".", $"discord-ipc-{i}", PipeDirection.InOut, PipeOptions.Asynchronous);
-                pipe.Connect(150);
-                _pipe = pipe;
-                SendFrame(0, JsonSerializer.Serialize(new { v = 1, client_id = clientId }));
-                DrainHandshakeResponseAsync(pipe);
                 return true;
             }
-            catch
+
+            DropConnection();
+
+            // Sem Discord aberto, cada tentativa custa ~1,5s (10 slots × 150ms): espera 30s entre tentativas.
+            if (DateTimeOffset.UtcNow < _nextConnectAttemptUtc)
             {
-                // Tenta próximo slot discord-ipc-N
+                return false;
             }
+
+            _nextConnectAttemptUtc = DateTimeOffset.UtcNow.AddSeconds(30);
+
+            for (int i = 0; i < 10; i++)
+            {
+                NamedPipeClientStream? pipe = null;
+                try
+                {
+                    pipe = new NamedPipeClientStream(".", $"discord-ipc-{i}", PipeDirection.InOut, PipeOptions.Asynchronous);
+                    pipe.Connect(150);
+                    _pipe = pipe;
+                    SendFrameUnsafe(0, JsonSerializer.Serialize(new { v = 1, client_id = clientId ?? _clientId }));
+
+                    // Espera o READY antes de mandar SET_ACTIVITY (senão o Discord pode ignorar).
+                    if (!TryReadFrame(pipe, TimeSpan.FromSeconds(1.5)))
+                    {
+                        DropConnection();
+                        continue;
+                    }
+
+                    _nextConnectAttemptUtc = DateTimeOffset.MinValue;
+                    return true;
+                }
+                catch (Exception ex) when (ex is IOException or TimeoutException or UnauthorizedAccessException or InvalidOperationException)
+                {
+                    if (ReferenceEquals(_pipe, pipe))
+                    {
+                        DropConnection();
+                    }
+                    else
+                    {
+                        pipe?.Dispose();
+                    }
+                }
+            }
+
+            return false;
         }
-
-        return false;
-    }
-
-    private static void DrainHandshakeResponseAsync(NamedPipeClientStream pipe)
-    {
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                var buf = new byte[4096];
-                using var cts = new CancellationTokenSource(300);
-                await pipe.ReadAsync(buf, cts.Token);
-            }
-            catch
-            {
-                // Ignora timeout de leitura inicial do handshake
-            }
-        });
     }
 
     public void UpdateEditionPresence(EditionKind edition)
@@ -78,49 +125,40 @@ public sealed class DiscordRichPresencePipe : IDisposable
 
     public void UpdateGameSessionPresence(EditionKind edition, ServerSessionInfo? session)
     {
-        if (session is null || string.IsNullOrWhiteSpace(session.PlaceId) || session.PlaceId == "Desconhecido")
+        if (session is null || string.IsNullOrWhiteSpace(session.PlaceId) || !long.TryParse(session.PlaceId, out _))
         {
             UpdateEditionPresence(edition);
             return;
         }
 
-        if (_pipe is null || !_pipe.IsConnected)
-        {
-            return;
-        }
-
-        var payload = BuildGameActivityJson(edition, session, Environment.ProcessId);
-        SendFrame(1, payload);
+        var key = $"game|{edition}|{session.PlaceId}|{session.JobId}|{session.GameName}|{session.GameIconUrl}";
+        SendActivity(key, BuildGameActivityJson(edition, session, Environment.ProcessId));
     }
 
     public static string BuildGameActivityJson(EditionKind edition, ServerSessionInfo session, int pid)
     {
-        var details = !string.IsNullOrWhiteSpace(session.GameName)
+        var details = Clamp(!string.IsNullOrWhiteSpace(session.GameName)
             ? session.GameName
-            : $"Roblox (Place {session.PlaceId})";
+            : $"Roblox (Place {session.PlaceId})");
 
         var state = edition == EditionKind.Leagues ? LeaguesState : FreeStyleState;
-        var largeText = edition == EditionKind.Leagues
-            ? "PilotStrap (LEAGUE) | 240 FPS Cap"
-            : "PilotStrap (FREESTYLE) | NOT FOR ANY SERIUS GAME TYPE";
-
-        var largeImage = !string.IsNullOrWhiteSpace(session.GameIconUrl)
-            ? session.GameIconUrl
-            : "pilotstrap_logo";
+        var hasIcon = !string.IsNullOrWhiteSpace(session.GameIconUrl);
 
         var buttons = new List<object>();
-        if (!string.IsNullOrWhiteSpace(session.JobId) && session.JobId != "N/A")
+        if (!string.IsNullOrWhiteSpace(session.JobId) && Guid.TryParse(session.JobId, out _))
         {
+            // O Discord só aceita links http(s) em botões; esta página do Roblox abre o cliente
+            // direto no mesmo servidor (mesmo formato usado por outros bootstrappers).
             buttons.Add(new
             {
-                label = "Entrar no Servidor",
-                url = $"roblox://experiences/start?placeId={session.PlaceId}&gameInstanceId={session.JobId}"
+                label = ClampLabel(JoinButtonLabel),
+                url = BuildJoinServerUrl(session.PlaceId, session.JobId)
             });
         }
 
         buttons.Add(new
         {
-            label = "Página do Jogo",
+            label = ClampLabel(GamePageButtonLabel),
             url = $"https://www.roblox.com/games/{session.PlaceId}"
         });
 
@@ -132,6 +170,10 @@ public sealed class DiscordRichPresencePipe : IDisposable
                 pid,
                 activity = new
                 {
+                    // 0 = jogo do Roblox (aparece como "Jogando …").
+                    type = 0,
+                    // 2 = a lista de membros mostra o "details" (o nome do jogo) em vez do nome do app.
+                    status_display_type = 2,
                     details,
                     state,
                     timestamps = new
@@ -140,8 +182,10 @@ public sealed class DiscordRichPresencePipe : IDisposable
                     },
                     assets = new
                     {
-                        large_image = largeImage,
-                        large_text = largeText
+                        large_image = hasIcon ? session.GameIconUrl : LogoAssetKey,
+                        large_text = Clamp(BuildGameLargeText(details, session.CreatorName, edition)),
+                        small_image = LogoAssetKey,
+                        small_text = Clamp(GetEditionTag(edition))
                     },
                     buttons
                 }
@@ -150,13 +194,20 @@ public sealed class DiscordRichPresencePipe : IDisposable
         });
     }
 
+    /// <summary>Texto do ícone grande: jogo, criador e o strap em uso.</summary>
+    public static string BuildGameLargeText(string gameName, string? creator, EditionKind edition)
+    {
+        var strap = edition == EditionKind.Leagues ? "PilotStrap LEAGUE" : "PilotStrap FREESTYLE";
+        return string.IsNullOrWhiteSpace(creator)
+            ? $"{gameName} • via {strap}"
+            : $"{gameName} • por {creator} • via {strap}";
+    }
+
+    public static string BuildJoinServerUrl(string placeId, string jobId) =>
+        $"https://www.roblox.com/games/start?placeId={Uri.EscapeDataString(placeId)}&gameInstanceId={Uri.EscapeDataString(jobId)}";
+
     public void UpdatePresence(string details, string state, string largeText = "PilotStrap • Mango Inc / Pilot Store")
     {
-        if (_pipe is null || !_pipe.IsConnected)
-        {
-            return;
-        }
-
         var payload = JsonSerializer.Serialize(new
         {
             cmd = "SET_ACTIVITY",
@@ -165,36 +216,141 @@ public sealed class DiscordRichPresencePipe : IDisposable
                 pid = Environment.ProcessId,
                 activity = new
                 {
-                    details,
-                    state,
+                    details = Clamp(details),
+                    state = Clamp(state),
                     assets = new
                     {
-                        large_image = "pilotstrap_logo",
-                        large_text = largeText
+                        large_image = LogoAssetKey,
+                        large_text = Clamp(largeText)
                     }
                 }
             },
             nonce = Guid.NewGuid().ToString("N")
         });
 
-        SendFrame(1, payload);
+        SendActivity($"edition|{details}|{state}|{largeText}", payload);
     }
 
-    private void SendFrame(int opcode, string jsonPayload)
+    /// <summary>Remove a presença do perfil (usado ao desligar o RPC e ao fechar o app).</summary>
+    public void ClearPresence()
     {
-        if (_pipe is null || !_pipe.IsConnected)
+        var payload = JsonSerializer.Serialize(new
         {
-            return;
+            cmd = "SET_ACTIVITY",
+            args = new { pid = Environment.ProcessId, activity = (object?)null },
+            nonce = Guid.NewGuid().ToString("N")
+        });
+
+        SendActivity("clear", payload);
+    }
+
+    private void SendActivity(string key, string payload)
+    {
+        lock (_sync)
+        {
+            // O Discord limita SET_ACTIVITY (~5 a cada 20s); não reenvia o mesmo estado a cada poll.
+            if (!IsConnected || string.Equals(key, _lastActivityKey, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            try
+            {
+                SendFrameUnsafe(1, payload);
+                _lastActivityKey = key;
+            }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
+            {
+                DropConnection();
+            }
+        }
+    }
+
+    private void SendFrameUnsafe(int opcode, string jsonPayload)
+    {
+        var pipe = _pipe ?? throw new InvalidOperationException("Pipe do Discord não conectado.");
+        var body = Encoding.UTF8.GetBytes(jsonPayload);
+        var frame = new byte[8 + body.Length];
+        BinaryPrimitives.WriteInt32LittleEndian(frame.AsSpan(0, 4), opcode);
+        BinaryPrimitives.WriteInt32LittleEndian(frame.AsSpan(4, 4), body.Length);
+        body.CopyTo(frame, 8);
+        pipe.Write(frame, 0, frame.Length);
+        pipe.Flush();
+    }
+
+    private static bool TryReadFrame(NamedPipeClientStream pipe, TimeSpan timeout)
+    {
+        try
+        {
+            using var cts = new CancellationTokenSource(timeout);
+            var header = new byte[8];
+            pipe.ReadExactlyAsync(header, cts.Token).AsTask().GetAwaiter().GetResult();
+            var length = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(4, 4));
+            if (length is < 0 or > 1024 * 1024)
+            {
+                return false;
+            }
+
+            var body = new byte[length];
+            pipe.ReadExactlyAsync(body, cts.Token).AsTask().GetAwaiter().GetResult();
+            var opcode = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(0, 4));
+            return opcode == 1; // FRAME (READY); opcode 2 = CLOSE (client_id inválido etc.)
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or EndOfStreamException)
+        {
+            return false;
+        }
+    }
+
+    private void DropConnection()
+    {
+        try
+        {
+            _pipe?.Dispose();
+        }
+        catch (IOException)
+        {
         }
 
-        var body = Encoding.UTF8.GetBytes(jsonPayload);
-        var header = new byte[8];
-        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(0, 4), opcode);
-        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(4, 4), body.Length);
-        _pipe.Write(header, 0, header.Length);
-        _pipe.Write(body, 0, body.Length);
-        _pipe.Flush();
+        _pipe = null;
+        _lastActivityKey = null;
     }
 
-    public void Dispose() => _pipe?.Dispose();
+    private static string Clamp(string text)
+    {
+        text = text.Trim();
+        if (text.Length < 2)
+        {
+            text = text.PadRight(2, ' ');
+        }
+
+        return text.Length <= MaxTextLength ? text : text[..(MaxTextLength - 1)] + "…";
+    }
+
+    private static string ClampLabel(string label) =>
+        label.Length <= MaxButtonLabelLength ? label : label[..MaxButtonLabelLength];
+
+    public void Dispose()
+    {
+        lock (_sync)
+        {
+            if (IsConnected)
+            {
+                try
+                {
+                    SendFrameUnsafe(1, JsonSerializer.Serialize(new
+                    {
+                        cmd = "SET_ACTIVITY",
+                        args = new { pid = Environment.ProcessId, activity = (object?)null },
+                        nonce = Guid.NewGuid().ToString("N")
+                    }));
+                }
+                catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
+                {
+                }
+            }
+
+            DropConnection();
+        }
+    }
 }

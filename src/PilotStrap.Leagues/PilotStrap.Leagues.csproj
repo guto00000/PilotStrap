@@ -10,8 +10,13 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <Company>Mango Inc / Pilot Store</Company>
-    <Product>PilotStrap Leagues (PC Check Edition)</Product>
-    <Version>1.0.0</Version>
+    <Product>PilotStrap — Leagues Edition</Product>
+    <FileDescription>PilotStrap Competitive Roblox Bootstrapper (Leagues Edition)</FileDescription>
+    <AssemblyTitle>PilotStrap Competitive Roblox Bootstrapper (Leagues Edition)</AssemblyTitle>
+    <Description>PilotStrap Competitive Roblox Bootstrapper (Leagues Edition)</Description>
+    <Authors>Augusto (Mango Inc / Pilot Store)</Authors>
+    <Copyright>Copyright © 2026 Mango Inc / Pilot Store</Copyright>
+    <Version>1.2.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets\leagues.ico" />

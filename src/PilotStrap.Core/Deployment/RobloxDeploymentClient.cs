@@ -117,6 +117,7 @@ public sealed class RobloxDeploymentClient : IDisposable
             """;
         await File.WriteAllTextAsync(Path.Combine(versionDir, "AppSettings.xml"), appSettingsXml, ct);
         await File.WriteAllTextAsync(markerPath, $"{versionHash}|{DateTimeOffset.UtcNow:O}", ct);
+        CleanupStaleVersions(env, versionHash);
 
         progress?.Report(("Cliente Roblox verificado e pronto (100%).", 1.0));
         return exePath;
@@ -125,9 +126,70 @@ public sealed class RobloxDeploymentClient : IDisposable
     private async Task DownloadPackageAsync(string versionHash, string fileName, string destinationZip, CancellationToken ct)
     {
         var pkgUrl = $"{CdnBase}{versionHash}-{fileName}";
-        await using var stream = await _http.GetStreamAsync(pkgUrl, ct);
-        await using var file = File.Create(destinationZip);
-        await stream.CopyToAsync(file, ct);
+        var partPath = destinationZip + ".part";
+        try
+        {
+            await using (var stream = await _http.GetStreamAsync(pkgUrl, ct))
+            await using (var file = File.Create(partPath))
+            {
+                await stream.CopyToAsync(file, ct);
+            }
+
+            // Só vira ".zip" depois do download completo: uma queda de rede nunca deixa
+            // um pacote truncado no cache com o nome final.
+            File.Move(partPath, destinationZip, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(partPath))
+            {
+                File.Delete(partPath);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Remove pacotes em cache e pastas de versões antigas do Roblox (mantém só a versão atual).
+    /// Falhas (ex.: versão antiga ainda aberta) são ignoradas e tentadas de novo no próximo launch.
+    /// </summary>
+    public static void CleanupStaleVersions(IsolatedEnvironment env, string currentVersionHash)
+    {
+        if (Directory.Exists(env.DownloadsDirectory))
+        {
+            foreach (var file in Directory.GetFiles(env.DownloadsDirectory))
+            {
+                var name = Path.GetFileName(file);
+                if (!name.StartsWith(currentVersionHash + "-", StringComparison.OrdinalIgnoreCase))
+                {
+                    TryDelete(() => File.Delete(file));
+                }
+            }
+        }
+
+        if (Directory.Exists(env.VersionsDirectory))
+        {
+            foreach (var dir in Directory.GetDirectories(env.VersionsDirectory))
+            {
+                if (!string.Equals(Path.GetFileName(dir), currentVersionHash, StringComparison.OrdinalIgnoreCase))
+                {
+                    TryDelete(() => Directory.Delete(dir, recursive: true));
+                }
+            }
+        }
+    }
+
+    private static void TryDelete(Action delete)
+    {
+        try
+        {
+            delete();
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
     }
 
     private static async Task VerifyMd5Async(string filePath, string expectedMd5, CancellationToken ct)

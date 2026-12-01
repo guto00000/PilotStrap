@@ -5,6 +5,7 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="pack://application:,,,/PilotStrap.Core;component/UI/FreeStyleTheme.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/PilotStrap.Core;component/UI/PilotControls.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

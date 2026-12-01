@@ -60,11 +60,25 @@ public static class RobloxBootstrapperRunner
         LauncherConfig config,
         string? launchUri = null,
         IProgress<(string Status, double Progress)>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Func<string, CancellationToken, Task>? preLaunchHook = null)
     {
+        // Fluxo obrigatório: nenhuma execução sem a versão completa baixada, verificada (MD5),
+        // extraída e sanitizada pela política da edição.
         var exePath = await EnsurePreparedAsync(env, policy, config, progress, ct);
 
         var versionHash = config.InstalledVersionHash!;
+        if (!RobloxDeploymentClient.IsVersionComplete(env, versionHash))
+        {
+            throw new InvalidOperationException("A versão do Roblox não está completa; o launch foi bloqueado.");
+        }
+
+        // Gancho opcional por edição, executado depois do preparo e antes do processo iniciar
+        // (ex.: o FreeStyle aplica/remove o ReShade na pasta da versão). A Leagues não usa.
+        if (preLaunchHook is not null)
+        {
+            await preLaunchHook(env.GetVersionDirectory(versionHash), ct);
+        }
         var versionJsonPath = env.GetVersionClientAppSettingsPath(versionHash);
         FileStream? readLockStream = null;
         if (File.Exists(versionJsonPath))

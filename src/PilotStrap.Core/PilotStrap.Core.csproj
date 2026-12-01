@@ -6,7 +6,12 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Company>Mango Inc / Pilot Store</Company>
     <Product>PilotStrap Core</Product>
-    <Version>1.0.0</Version>
+    <FileDescription>PilotStrap Core Library</FileDescription>
+    <AssemblyTitle>PilotStrap Core Library</AssemblyTitle>
+    <Description>PilotStrap Core Library (Mango Inc / Pilot Store)</Description>
+    <Authors>Augusto (Mango Inc / Pilot Store)</Authors>
+    <Copyright>Copyright © 2026 Mango Inc / Pilot Store</Copyright>
+    <Version>1.2.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets\logo.png" />

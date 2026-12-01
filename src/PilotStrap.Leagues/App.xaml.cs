@@ -1,13 +1,19 @@
 using System.Windows;
 using PilotStrap.Core.Configuration;
 using PilotStrap.Core.Deployment;
+using PilotStrap.Core.Models;
+using PilotStrap.Core.Telemetry;
+using PilotStrap.Core.UI;
 using PilotStrap.Leagues.Security;
 
 namespace PilotStrap.Leagues;
 
 public partial class App : Application
 {
-    protected override async void OnStartup(StartupEventArgs e)
+    private PresenceMonitor? _monitor;
+    private MainWindow? _settingsWindow;
+
+    protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
@@ -18,22 +24,59 @@ public partial class App : Application
         // Sanitização obrigatória na inicialização antes de qualquer ação.
         var report = policy.SanitizeAndPersist(env, config);
 
-        if (e.Args.Any(a => string.Equals(a, "--audit", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(a, "--sanitize-only", StringComparison.OrdinalIgnoreCase)))
+        if (LaunchArguments.HasFlag(e.Args, "--audit") || LaunchArguments.HasFlag(e.Args, "--sanitize-only"))
         {
             Shutdown(0);
             return;
         }
 
-        var uriArg = e.Args.FirstOrDefault(a => a.StartsWith("roblox-player:", StringComparison.OrdinalIgnoreCase));
-        if (!string.IsNullOrWhiteSpace(uriArg) || e.Args.Any(a => string.Equals(a, "--play", StringComparison.OrdinalIgnoreCase)))
+        // Um único monitor (Discord: strap + jogo, e o "Continuar jogando") para todas as janelas.
+        _monitor = new PresenceMonitor(EditionKind.Leagues, config, new GameHistoryStore(env));
+        _monitor.Start();
+
+        Task LaunchAsync(string? uri, IProgress<(string Status, double Progress)> progress) =>
+            RobloxBootstrapperRunner.LaunchAsync(
+                env, policy, config, uri, progress,
+                preLaunchHook: (versionDir, _) => LeaguesClientIntegrityGuard.EnsureLaunchAllowedAsync(env, versionDir));
+
+        void OpenSettings(string? page)
         {
-            await RobloxBootstrapperRunner.LaunchAsync(env, policy, config, uriArg);
-            Shutdown(0);
+            if (_settingsWindow is null)
+            {
+                _settingsWindow = new MainWindow(env, policy, config, report, _monitor);
+                _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+                _settingsWindow.Show();
+            }
+
+            _settingsWindow.Activate();
+            _settingsWindow.NavigateTo(page);
+        }
+
+        if (LaunchArguments.HasFlag(e.Args, "--settings"))
+        {
+            OpenSettings(null);
             return;
         }
 
-        var window = new MainWindow(env, policy, config, report);
-        window.Show();
+        var robloxUri = LaunchArguments.FindRobloxUri(e.Args);
+        var launcher = new LauncherWindow(new LauncherOptions
+        {
+            WindowTitle = "PilotStrap — LEAGUES EDITION",
+            EditionLabel = "LEAGUES • PC CHECK",
+            IconPackUri = "pack://application:,,,/Assets/leagues.ico",
+            IsolatedFolder = env.RootDirectory,
+            LaunchAsync = LaunchAsync,
+            OpenSettings = OpenSettings,
+            Monitor = _monitor,
+            AutoLaunch = robloxUri is not null || LaunchArguments.HasFlag(e.Args, "--play"),
+            AutoLaunchUri = robloxUri
+        });
+        launcher.Show();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _monitor?.Dispose();
+        base.OnExit(e);
     }
 }

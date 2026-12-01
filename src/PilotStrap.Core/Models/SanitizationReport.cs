@@ -15,5 +15,12 @@ public sealed class SanitizationReport
     public int EffectiveTargetFps { get; set; }
     public string EffectiveFrameBufferSize { get; set; } = string.Empty;
     public string EffectiveMtuSize { get; set; } = string.Empty;
-    public bool PassedAudit => RemovedBlacklistedFlags.Count == 0 && SanitizedValues.Count == 0 && !CorruptedJsonReset;
+
+    /// <summary>DLLs proxy / injetores de pós-processamento encontrados e removidos das pastas de versão.</summary>
+    public List<string> RemovedForeignModules { get; set; } = new();
+
+    public bool PassedAudit => RemovedBlacklistedFlags.Count == 0
+                               && SanitizedValues.Count == 0
+                               && RemovedForeignModules.Count == 0
+                               && !CorruptedJsonReset;
 }

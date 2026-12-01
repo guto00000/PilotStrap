@@ -10,8 +10,13 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <Company>Mango Inc / Pilot Store</Company>
-    <Product>PilotStrap FreeStyle (300+ Hz Edition)</Product>
-    <Version>1.0.0</Version>
+    <Product>PilotStrap — FreeStyle Edition</Product>
+    <FileDescription>PilotStrap Unlocked Roblox Bootstrapper (FreeStyle Edition)</FileDescription>
+    <AssemblyTitle>PilotStrap Unlocked Roblox Bootstrapper (FreeStyle Edition)</AssemblyTitle>
+    <Description>PilotStrap Unlocked Roblox Bootstrapper (FreeStyle Edition)</Description>
+    <Authors>Augusto (Mango Inc / Pilot Store)</Authors>
+    <Copyright>Copyright © 2026 Mango Inc / Pilot Store</Copyright>
+    <Version>1.2.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets\freestyle.ico" />

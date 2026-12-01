@@ -146,6 +146,9 @@ public sealed class LeaguesHardcodedPolicy : IEditionPolicy
 
         var finalJson = ClientAppSettingsManager.WriteFlagsToAllTargets(environment, sanitized);
 
+        // Zero ReShade / DLL proxy na Leagues: remove e registra no relatório (reprova o PassedAudit).
+        report.RemovedForeignModules.AddRange(LeaguesClientIntegrityGuard.EnforceCleanVersions(environment));
+
         report.EffectiveTargetFps = int.Parse(sanitized["DFIntTaskSchedulerTargetFps"]);
         report.EffectiveFrameBufferSize = LockedFrameBufferSize;
         report.EffectiveMtuSize = StandardMtuSize;
