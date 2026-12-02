@@ -8,6 +8,7 @@ using PilotStrap.Core.Telemetry;
 using PilotStrap.FreeStyle.Policy;
 using PilotStrap.FreeStyle.ReShade;
 using PilotStrap.Leagues.Security;
+using UC = PilotStrap.FreeStyle.Updates.FreeStyleUpdateChecker;
 
 static void Assert(bool condition, string message)
 {
@@ -680,6 +681,53 @@ try
 
     Assert(PilotStrap.FreeStyle.Graphics.NvidiaTools.IsRtx("NVIDIA GeForce RTX 4060") && !PilotStrap.FreeStyle.Graphics.NvidiaTools.IsRtx("NVIDIA GeForce GTX 1660")
            && !PilotStrap.FreeStyle.Graphics.NvidiaTools.IsNvidia("AMD Radeon RX 7600"), "Detecção de placa NVIDIA/RTX pelo nome.");
+
+    // 25. FreeStyle: aviso de atualização pelas releases "freestyle-v*" (ignora Leagues, rascunho e pré-lançamento)
+    {
+        Assert(UC.ParseTag("freestyle-v1.5.1") == new Version(1, 5, 1) && UC.ParseTag("v1.3.0") is null
+               && UC.ParseTag("freestyle-v2.0.0-beta") is null && UC.ParseTag(null) is null && UC.ParseTag("freestyle-vX") is null,
+            "Só tags freestyle-vX.Y.Z contam como versão do FreeStyle.");
+
+        var releasesJson = """
+            [
+              {"tag_name":"freestyle-v1.7.0","html_url":"https://github.com/guto00000/PilotStrap/releases/tag/freestyle-v1.7.0","draft":true,"prerelease":false},
+              {"tag_name":"freestyle-v1.6.5-beta","html_url":"https://github.com/guto00000/PilotStrap/releases/tag/freestyle-v1.6.5-beta","draft":false,"prerelease":true},
+              {"tag_name":"v9.0.0","html_url":"https://github.com/guto00000/PilotStrap/releases/tag/v9.0.0","draft":false,"prerelease":false},
+              {"tag_name":"freestyle-v1.6.0","html_url":"https://github.com/guto00000/PilotStrap/releases/tag/freestyle-v1.6.0","draft":false,"prerelease":false,"published_at":"2026-12-02T10:00:00Z"},
+              {"tag_name":"freestyle-v1.9.0","html_url":"https://evil.example/freestyle-v1.9.0","draft":false,"prerelease":false},
+              {"tag_name":"freestyle-v1.5.1","html_url":"https://github.com/guto00000/PilotStrap/releases/tag/freestyle-v1.5.1","draft":false,"prerelease":false}
+            ]
+            """;
+        var releases = UC.ParseReleases(releasesJson);
+        Assert(releases.Count == 5, "Release com link fora do repositório oficial é descartada.");
+        var update = UC.PickUpdate(releases, new Version(1, 5, 1));
+        Assert(update is not null && update.Version == new Version(1, 6, 0) && update.ReleaseUrl.EndsWith("/freestyle-v1.6.0", StringComparison.Ordinal),
+            $"Atualização = maior release FreeStyle publicada (obtido {update?.Version}); ignora rascunho, beta e tags da Leagues.");
+        Assert(UC.PickUpdate(releases, new Version(1, 6, 0)) is null, "Na versão mais nova, não há aviso.");
+        Assert(UC.ParseReleases("{\"message\":\"API rate limit exceeded\"}").Count == 0, "Resposta de erro da API não quebra.");
+    }
+
+    // 26. FreeStyle: voltar ao último servidor (só PlaceId numérico + JobId GUID viram deep link)
+    {
+        var job = "3f2504e0-4f89-11d3-9a0c-0305e82c3301";
+        Assert(PilotStrap.FreeStyle.Play.RejoinPlanner.BuildRejoinUri("606849621", job)
+               == "roblox://experiences/start?placeId=606849621&gameInstanceId=3f2504e0-4f89-11d3-9a0c-0305e82c3301",
+            "Deep link de reentrada no mesmo servidor.");
+        Assert(PilotStrap.FreeStyle.Play.RejoinPlanner.BuildRejoinUri("606849621", "x\" --malicioso") is null
+               && PilotStrap.FreeStyle.Play.RejoinPlanner.BuildRejoinUri("abc", job) is null
+               && PilotStrap.FreeStyle.Play.RejoinPlanner.BuildRejoinUri("-5", job) is null
+               && PilotStrap.FreeStyle.Play.RejoinPlanner.BuildRejoinUri("1", null) is null,
+            "Dados inválidos nunca viram argumento do Roblox.");
+
+        var last = PilotStrap.FreeStyle.Play.RejoinPlanner.PickLastServer(new[]
+        {
+            new RecentGame { PlaceId = "1", Name = "Antigo", LastJobId = job, LastJoinedUtc = DateTimeOffset.UtcNow.AddHours(-5) },
+            new RecentGame { PlaceId = "2", Name = "Sem servidor", LastJobId = null, LastJoinedUtc = DateTimeOffset.UtcNow },
+            new RecentGame { PlaceId = "3", Name = "Recente", LastJobId = job, LastJoinedUtc = DateTimeOffset.UtcNow.AddMinutes(-3) }
+        });
+        Assert(last?.Name == "Recente", "Reentrar usa o jogo mais recente que tem servidor válido.");
+        Assert(PilotStrap.FreeStyle.Play.RejoinPlanner.PickLastServer(Array.Empty<RecentGame>()) is null, "Sem histórico, sem botão.");
+    }
 
     // 17. Metadados de versão dos executáveis (estúdio dead pilot e versão de cada edição)
     foreach (var (asm, expectedVersion, studio) in new[]

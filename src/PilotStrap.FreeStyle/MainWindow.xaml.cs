@@ -14,6 +14,8 @@ using PilotStrap.FreeStyle.Overlay;
 using PilotStrap.FreeStyle.Performance;
 using PilotStrap.FreeStyle.Policy;
 using PilotStrap.FreeStyle.ReShade;
+using PilotStrap.FreeStyle.Updates;
+using PilotStrap.FreeStyle.Play;
 
 namespace PilotStrap.FreeStyle;
 
@@ -107,8 +109,60 @@ public partial class MainWindow : Window
 
     private async void OnWindowLoaded(object sender, RoutedEventArgs e)
     {
+        _ = RefreshUpdateAsync(force: false);
         await PrepareClientAsync();
         await _monitor.RefreshNowAsync();
+    }
+
+    // ===================== Atualizações (só aviso; nunca baixa sozinho) =====================
+
+    private FreeStyleUpdate? _update;
+
+    private async Task RefreshUpdateAsync(bool force)
+    {
+        var current = FreeStyleUpdateChecker.CurrentVersion;
+        AppVersionTitle.Text = $"Versão {current}";
+        CheckUpdateButton.IsEnabled = false;
+        UpdateStatusText.Text = "Procurando atualizações...";
+        try
+        {
+            _update = await new FreeStyleUpdateChecker(_env).CheckAsync(force);
+        }
+        finally
+        {
+            CheckUpdateButton.IsEnabled = true;
+        }
+
+        if (_update is null)
+        {
+            UpdateBanner.Visibility = Visibility.Collapsed;
+            UpdateStatusText.Text = "Você está na versão mais recente do FreeStyle.";
+            return;
+        }
+
+        UpdateBanner.Visibility = Visibility.Visible;
+        UpdateBannerTitle.Text = $"PilotStrap FreeStyle v{_update.Version} disponível";
+        UpdateStatusText.Text = $"Versão nova: v{_update.Version}. Abra a página da release para baixar.";
+        CheckUpdateButton.Content = "Abrir release";
+    }
+
+    private void OnOpenUpdate(object sender, RoutedEventArgs e)
+    {
+        if (_update is not null)
+        {
+            Process.Start(new ProcessStartInfo { FileName = _update.ReleaseUrl, UseShellExecute = true });
+        }
+    }
+
+    private async void OnCheckUpdates(object sender, RoutedEventArgs e)
+    {
+        if (_update is not null)
+        {
+            OnOpenUpdate(sender, e);
+            return;
+        }
+
+        await RefreshUpdateAsync(force: true);
     }
 
     // ===================== FPS (um único limite, sem oscilar) =====================
@@ -291,6 +345,28 @@ public partial class MainWindow : Window
         var cards = _monitor.History.Items.Select(g => new RecentGameCard(g, PlayRecentGame)).ToList();
         RecentGamesList.ItemsSource = cards;
         RecentGamesEmptyText.Visibility = cards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        _rejoinTarget = RejoinPlanner.PickLastServer(_monitor.History.Items);
+        RejoinCard.Visibility = _rejoinTarget is null ? Visibility.Collapsed : Visibility.Visible;
+        if (_rejoinTarget is not null)
+        {
+            var name = string.IsNullOrWhiteSpace(_rejoinTarget.Name) ? $"Place {_rejoinTarget.PlaceId}" : _rejoinTarget.Name;
+            RejoinDescText.Text = $"{name} • {_rejoinTarget.LastJoinedUtc.ToLocalTime():dd/MM HH:mm}";
+        }
+    }
+
+    private RecentGame? _rejoinTarget;
+
+    private async void OnRejoinLastServer(object sender, RoutedEventArgs e)
+    {
+        var uri = _rejoinTarget is null ? null : RejoinPlanner.BuildRejoinUri(_rejoinTarget.PlaceId, _rejoinTarget.LastJobId);
+        if (uri is null)
+        {
+            return;
+        }
+
+        StatusText.Text = $"Voltando ao servidor de {_rejoinTarget!.Name}...";
+        await LaunchAsync(uri);
     }
 
     private async void PlayRecentGame(RecentGame game)

@@ -152,6 +152,25 @@
                     <Grid>
                         <!-- ========== Início ========== -->
                         <StackPanel x:Name="SectionHome" Visibility="Visible">
+                            <!-- Aviso de versão nova (só aparece quando há release freestyle-v* mais nova no GitHub) -->
+                            <Border x:Name="UpdateBanner" Visibility="Collapsed" Style="{StaticResource PilotCardStyle}" BorderBrush="{StaticResource AmberAccentBrush}" Margin="0,0,0,16">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Style="{StaticResource PilotRowIconBoxStyle}" Width="44" Height="44">
+                                        <TextBlock Text="&#xE896;" Style="{StaticResource PilotIconText}" FontSize="20" Foreground="{StaticResource AmberAccentBrush}" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock x:Name="UpdateBannerTitle" Text="Nova versão disponível" Style="{StaticResource PilotSettingTitleText}" FontSize="14.5" />
+                                        <TextBlock Text="Baixe o novo PilotStrap-FreeStyle.exe na página da release e substitua o atual. Suas configurações continuam." Style="{StaticResource PilotSettingDescText}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <Button Grid.Column="2" Content="Ver novidades" Click="OnOpenUpdate" Style="{StaticResource PilotPrimaryButtonStyle}" VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+
                             <Border Style="{StaticResource PilotCardStyle}" Margin="0,0,0,24">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -220,6 +239,26 @@
                                     </Grid>
                                 </Button>
                             </UniformGrid>
+
+                            <!-- Voltar ao último servidor (JobId do histórico) -->
+                            <Border x:Name="RejoinCard" Visibility="Collapsed" Style="{StaticResource PilotCardStyle}" Margin="0,0,0,22">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Style="{StaticResource PilotRowIconBoxStyle}" Width="44" Height="44">
+                                        <TextBlock Text="&#xE72C;" Style="{StaticResource PilotIconText}" FontSize="20" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="Voltar ao último servidor" Style="{StaticResource PilotSettingTitleText}" FontSize="14.5" />
+                                        <TextBlock x:Name="RejoinDescText" Style="{StaticResource PilotSettingDescText}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                    </StackPanel>
+                                    <Button Grid.Column="2" Content="Reentrar" Click="OnRejoinLastServer" Style="{StaticResource PilotSecondaryButtonStyle}" MinWidth="110" VerticalAlignment="Center"
+                                            ToolTip="Abre o Roblox direto no mesmo servidor. Se ele já fechou, o Roblox avisa." />
+                                </Grid>
+                            </Border>
 
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Click="OnRefreshRecentGames" Style="{StaticResource PilotLinkButtonStyle}" FontSize="12" VerticalAlignment="Top" Margin="0,-4,0,0">
@@ -886,6 +925,23 @@
                             <TextBlock Text="Informações da edição FreeStyle" Style="{StaticResource PilotSectionHeaderText}" />
                             <Border Style="{StaticResource PilotSettingsGroupStyle}">
                                 <StackPanel>
+                                    <Border Style="{StaticResource PilotSettingRowStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource PilotRowIconBoxStyle}">
+                                                <TextBlock Text="&#xE895;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                                <TextBlock x:Name="AppVersionTitle" Text="Versão" Style="{StaticResource PilotSettingTitleText}" />
+                                                <TextBlock x:Name="UpdateStatusText" Text="Procurando atualizações..." Style="{StaticResource PilotSettingDescText}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <Button x:Name="CheckUpdateButton" Grid.Column="2" Content="Verificar agora" Click="OnCheckUpdates" Style="{StaticResource PilotSecondaryButtonStyle}" MinWidth="130" />
+                                        </Grid>
+                                    </Border>
                                     <Border Style="{StaticResource PilotSettingRowStyle}">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
