@@ -7,6 +7,7 @@ using PilotStrap.Core.UI;
 using PilotStrap.FreeStyle.Graphics;
 using PilotStrap.FreeStyle.Overlay;
 using PilotStrap.FreeStyle.Performance;
+using PilotStrap.FreeStyle.Play;
 using PilotStrap.FreeStyle.Policy;
 using PilotStrap.FreeStyle.ReShade;
 using PilotStrap.FreeStyle.Updates;
@@ -21,6 +22,7 @@ public partial class App : Application
     private ReShadeManager? _reshade;
     private DldsrSession? _dldsr;
     private MainWindow? _settingsWindow;
+    private TrayIcon? _tray;
     private int _launchesInFlight;
     private DateTimeOffset _lastLaunchUtc = DateTimeOffset.MinValue;
 
@@ -137,6 +139,14 @@ public partial class App : Application
             _settingsWindow.NavigateTo(page);
         }
 
+        // Ícone na bandeja enquanto o Roblox está aberto: mostra que o FreeStyle segue em segundo plano e dá atalhos
+        // (link do servidor, abrir o app, logs, sair).
+        _tray = new TrayIcon(() => OpenSettings(null), Shutdown);
+        var tray = _tray;
+        void UpdateTray() => tray.Update(TrayPlanner.Plan(monitor.IsRobloxRunning, monitor.Current));
+        monitor.SessionUpdated += _ => Dispatcher.InvokeAsync(UpdateTray);
+        UpdateTray();
+
         if (LaunchArguments.HasFlag(e.Args, "--settings"))
         {
             OpenSettings(null);
@@ -193,6 +203,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _tray?.Dispose();
         _dldsr?.End();
         _monitor?.Dispose();
         _reshade?.Dispose();

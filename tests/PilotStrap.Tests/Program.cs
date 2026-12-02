@@ -1046,6 +1046,22 @@ try
         Assert(PilotStrap.FreeStyle.Graphics.CustomFlagEditor.KindOf("FLogNetwork") == PilotStrap.FreeStyle.Graphics.FlagValueKind.Number, "FLog é número.");
     }
 
+    // 36. Ícone na bandeja (FreeStyle): só com o Roblox aberto; link do servidor só com PlaceId/JobId válidos
+    {
+        Assert(!PilotStrap.FreeStyle.Play.TrayPlanner.Plan(false, null).Visible, "Roblox fechado: sem ícone na bandeja.");
+        var trOut = PilotStrap.FreeStyle.Play.TrayPlanner.Plan(true, null);
+        Assert(trOut.Visible && trOut.ShareLink is null && trOut.Header.Contains("fora de partida"), "Roblox aberto no menu: ícone sem link.");
+        var trJob = Guid.NewGuid().ToString();
+        var trIn = PilotStrap.FreeStyle.Play.TrayPlanner.Plan(true,
+            new ServerSessionInfo("606849621", trJob, "1.2.3.4", "x.log", DateTimeOffset.UtcNow, GameName: "Jailbreak"));
+        Assert(trIn.Header == "Jogando: Jailbreak" && trIn.Tooltip.Contains("Jailbreak"), "Em partida: mostra o nome do jogo.");
+        Assert(trIn.ShareLink == $"https://www.roblox.com/games/start?placeId=606849621&gameInstanceId={trJob}", $"Link do servidor no formato do site ({trIn.ShareLink}).");
+        Assert(PilotStrap.FreeStyle.Play.TrayPlanner.BuildShareLink("abc", trJob) is null && PilotStrap.FreeStyle.Play.TrayPlanner.BuildShareLink("1", "nao-guid") is null, "PlaceId/JobId inválidos não geram link.");
+        var trLong = PilotStrap.FreeStyle.Play.TrayPlanner.Plan(true,
+            new ServerSessionInfo("1", trJob, "", "", DateTimeOffset.UtcNow, GameName: new string('A', 300)));
+        Assert(trLong.Tooltip.Length <= PilotStrap.FreeStyle.Play.TrayPlanner.MaxTooltip, "Dica da bandeja cabe no limite do Windows.");
+    }
+
     // 17. Metadados de versão dos executáveis (estúdio dead pilot e versão de cada edição)
     foreach (var (asm, expectedVersion, studio) in new[]
              {
