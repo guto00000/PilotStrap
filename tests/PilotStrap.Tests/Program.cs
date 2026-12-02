@@ -934,6 +934,31 @@ try
             "A Leagues não referencia o FreeStyle (allowlist ao vivo é só do FreeStyle).");
     }
 
+    // 31. Configurações: atalhos de teclado e última página (as duas edições; só interface)
+    {
+        var K = System.Windows.Input.Key.D1;
+        var ctrl = System.Windows.Input.ModifierKeys.Control;
+        var shift = System.Windows.Input.ModifierKeys.Shift;
+        Assert(PilotStrap.Core.UI.SettingsNavigation.ResolveShortcut(K, ctrl, 3, 7) == 0, "Ctrl+1 abre a 1ª página.");
+        Assert(PilotStrap.Core.UI.SettingsNavigation.ResolveShortcut(System.Windows.Input.Key.NumPad7, ctrl, 0, 7) == 6, "Ctrl+7 do teclado numérico abre a 7ª.");
+        Assert(PilotStrap.Core.UI.SettingsNavigation.ResolveShortcut(System.Windows.Input.Key.D8, ctrl, 0, 7) is null, "Ctrl+8 com 7 páginas não faz nada.");
+        Assert(PilotStrap.Core.UI.SettingsNavigation.ResolveShortcut(K, System.Windows.Input.ModifierKeys.None, 0, 7) is null, "Tecla 1 sem Ctrl continua digitando (caixas de texto).");
+        Assert(PilotStrap.Core.UI.SettingsNavigation.ResolveShortcut(K, ctrl | System.Windows.Input.ModifierKeys.Alt, 0, 7) is null, "Ctrl+Alt (AltGr) não é atalho.");
+        Assert(PilotStrap.Core.UI.SettingsNavigation.ResolveShortcut(System.Windows.Input.Key.Tab, ctrl, 6, 7) == 0
+               && PilotStrap.Core.UI.SettingsNavigation.ResolveShortcut(System.Windows.Input.Key.Tab, ctrl | shift, 0, 7) == 6,
+            "Ctrl+Tab e Ctrl+Shift+Tab dão a volta no menu.");
+
+        var navState = Path.Combine(tempBase, "nav", "ui-state.json");
+        var navKeys = new[] { "home", "graphics", "audit" };
+        Assert(PilotStrap.Core.UI.SettingsNavigation.LoadLastPage(navState, navKeys) is null, "Sem arquivo: abre no Início.");
+        PilotStrap.Core.UI.SettingsNavigation.SaveLastPage(navState, "graphics");
+        Assert(PilotStrap.Core.UI.SettingsNavigation.LoadLastPage(navState, navKeys) == "graphics", "Última página volta ao reabrir.");
+        PilotStrap.Core.UI.SettingsNavigation.SaveLastPage(navState, "reshade");
+        Assert(PilotStrap.Core.UI.SettingsNavigation.LoadLastPage(navState, navKeys) is null, "Página que a edição não tem (ex.: ReShade na Leagues) é ignorada.");
+        File.WriteAllText(navState, "{ isso nao e json");
+        Assert(PilotStrap.Core.UI.SettingsNavigation.LoadLastPage(navState, navKeys) is null, "Arquivo corrompido não quebra a janela.");
+    }
+
     // 17. Metadados de versão dos executáveis (estúdio dead pilot e versão de cada edição)
     foreach (var (asm, expectedVersion, studio) in new[]
              {

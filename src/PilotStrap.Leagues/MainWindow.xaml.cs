@@ -22,6 +22,8 @@ public partial class MainWindow : Window
     private SanitizationReport _lastReport;
     private bool _isBusy;
 
+    private readonly SettingsNavigation _nav;
+
     public MainWindow(
         IsolatedEnvironment env,
         LeaguesHardcodedPolicy policy,
@@ -37,6 +39,10 @@ public partial class MainWindow : Window
         _monitor = monitor;
 
         PilotWindowChrome.Attach(this, RootGrid, MinButton, MaxButton, CloseButton);
+        _nav = new SettingsNavigation(this, new[]
+        {
+            ("home", NavHome), ("graphics", NavGraphics), ("flags", NavFlags), ("discord", NavDiscord), ("audit", NavAudit)
+        }, System.IO.Path.Combine(env.ConfigDirectory, "ui-state.json"), ApplyNavigation);
 
         DiscordRpcCheck.IsChecked = _config.EnableDiscordRichPresence;
         SyncGbsCheck.IsChecked = _config.SyncGlobalBasicSettingsFps;
@@ -56,6 +62,7 @@ public partial class MainWindow : Window
     /// <summary>Abre direto numa página ("home", "graphics", "flags", "discord", "audit").</summary>
     public void NavigateTo(string? page)
     {
+        page ??= _nav.LastPageKey;
         var target = page switch
         {
             "graphics" => NavGraphics,
@@ -278,6 +285,8 @@ public partial class MainWindow : Window
         {
             PageIconText.Text = glyph;
         }
+
+        _nav?.Remember(selected);
     }
 
     // ===================== Configurações =====================

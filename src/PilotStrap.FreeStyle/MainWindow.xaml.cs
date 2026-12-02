@@ -45,6 +45,7 @@ public partial class MainWindow : Window
     private bool _isBusy;
     private bool _suppressReShadeEvents;
     private bool _suppressFpsEvents;
+    private readonly SettingsNavigation _nav;
 
     public MainWindow(
         IsolatedEnvironment env,
@@ -71,6 +72,11 @@ public partial class MainWindow : Window
         _monitorHz = FpsPlanner.NormalizeRefreshRate(MonitorInfo.GetPrimaryRefreshRate());
 
         PilotWindowChrome.Attach(this, RootGrid, MinButton, MaxButton, CloseButton);
+        _nav = new SettingsNavigation(this, new[]
+        {
+            ("home", NavHome), ("graphics", NavGraphics), ("flags", NavFlags), ("reshade", NavReShade),
+            ("rtx", NavRtx), ("discord", NavDiscord), ("audit", NavAudit)
+        }, System.IO.Path.Combine(env.ConfigDirectory, "ui-state.json"), ApplyNavigation);
 
         DiscordRpcCheck.IsChecked = _config.EnableDiscordRichPresence;
         SyncGbsCheck.IsChecked = _config.SyncGlobalBasicSettingsFps;
@@ -92,6 +98,7 @@ public partial class MainWindow : Window
     /// <summary>Abre direto numa página ("home", "graphics", "flags", "reshade", "discord", "audit").</summary>
     public void NavigateTo(string? page)
     {
+        page ??= _nav.LastPageKey;
         var target = page switch
         {
             "graphics" => NavGraphics,
@@ -480,6 +487,8 @@ public partial class MainWindow : Window
         {
             PageIconText.Text = glyph;
         }
+
+        _nav?.Remember(selected);
     }
 
     private void RefreshUiState()
