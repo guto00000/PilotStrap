@@ -1,2 +1,2 @@
 2d80e8c8c352875f539d98e69dcb6e227f04449cc2456fc96f493516b918bf3c  PilotStrap-Leagues.exe
-b537cf65bcd58bf53dce5c24cdbdff22496b23da63fc9565a2d65e449566d79e  PilotStrap-FreeStyle.exe
+4aef4480ad98183fc4855a814185dfa3d0608ef4868650b70f96535adde818e7  PilotStrap-FreeStyle.exe
