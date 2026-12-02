@@ -47,6 +47,9 @@ public partial class MainWindow : Window
     private bool _suppressFpsEvents;
     private readonly SettingsNavigation _nav;
 
+    /// <summary>Busca nas configurações (Ctrl+F).</summary>
+    public SettingsSearch Search { get; }
+
     public MainWindow(
         IsolatedEnvironment env,
         FreeStyleEditionPolicy policy,
@@ -77,6 +80,12 @@ public partial class MainWindow : Window
             ("home", NavHome), ("graphics", NavGraphics), ("flags", NavFlags), ("reshade", NavReShade),
             ("rtx", NavRtx), ("discord", NavDiscord), ("audit", NavAudit)
         }, System.IO.Path.Combine(env.ConfigDirectory, "ui-state.json"), ApplyNavigation);
+        Search = new SettingsSearch(this, SearchHost, new (string, RadioButton, FrameworkElement)[]
+        {
+            ("home", NavHome, SectionHome), ("graphics", NavGraphics, SectionGraphics), ("flags", NavFlags, SectionFlags),
+            ("reshade", NavReShade, SectionReShade), ("rtx", NavRtx, SectionRtx), ("discord", NavDiscord, SectionDiscord),
+            ("audit", NavAudit, SectionAudit)
+        }, ApplyNavigation);
 
         DiscordRpcCheck.IsChecked = _config.EnableDiscordRichPresence;
         SyncGbsCheck.IsChecked = _config.SyncGlobalBasicSettingsFps;

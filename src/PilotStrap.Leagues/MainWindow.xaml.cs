@@ -24,6 +24,9 @@ public partial class MainWindow : Window
 
     private readonly SettingsNavigation _nav;
 
+    /// <summary>Busca nas configurações (Ctrl+F).</summary>
+    public SettingsSearch Search { get; }
+
     public MainWindow(
         IsolatedEnvironment env,
         LeaguesHardcodedPolicy policy,
@@ -43,6 +46,11 @@ public partial class MainWindow : Window
         {
             ("home", NavHome), ("graphics", NavGraphics), ("flags", NavFlags), ("discord", NavDiscord), ("audit", NavAudit)
         }, System.IO.Path.Combine(env.ConfigDirectory, "ui-state.json"), ApplyNavigation);
+        Search = new SettingsSearch(this, SearchHost, new (string, RadioButton, FrameworkElement)[]
+        {
+            ("home", NavHome, SectionHome), ("graphics", NavGraphics, SectionGraphics), ("flags", NavFlags, SectionFlags),
+            ("discord", NavDiscord, SectionDiscord), ("audit", NavAudit, SectionAudit)
+        }, ApplyNavigation);
 
         DiscordRpcCheck.IsChecked = _config.EnableDiscordRichPresence;
         SyncGbsCheck.IsChecked = _config.SyncGlobalBasicSettingsFps;

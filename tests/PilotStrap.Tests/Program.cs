@@ -986,6 +986,23 @@ try
         if (toastError is not null) { throw toastError; }
     }
 
+    // 33. Busca nas configurações: sem acento/maiúscula, todas as palavras, título antes de descrição
+    {
+        var srch = new[]
+        {
+            new PilotStrap.Core.UI.SearchEntry("Limite de FPS", "Travado na taxa do monitor", "graphics", "Gráficos", null),
+            new PilotStrap.Core.UI.SearchEntry("Céu cinza neutro", "Troca o céu por cinza", "graphics", "Gráficos", null),
+            new PilotStrap.Core.UI.SearchEntry("Mostrar o strap e o jogo no Discord", "Rich Presence", "discord", "Discord & Integrações", null),
+            new PilotStrap.Core.UI.SearchEntry("Usar o mesmo limite no menu do Roblox", "o FPS fica pulando", "graphics", "Gráficos", null)
+        };
+        Assert(PilotStrap.Core.UI.SettingsSearch.Normalize("  Céu  CINZA ") == "ceu cinza", "Normaliza acento, maiúscula e espaços.");
+        Assert(PilotStrap.Core.UI.SettingsSearch.Search(srch, "ceu").Select(e => e.Title).SequenceEqual(new[] { "Céu cinza neutro" }), "Busca sem acento acha \"Céu\".");
+        var fpsHits = PilotStrap.Core.UI.SettingsSearch.Search(srch, "fps").Select(e => e.Title).ToList();
+        Assert(fpsHits.Count == 2 && fpsHits[0] == "Limite de FPS", $"Título com a palavra vem antes de quem só tem na descrição ({string.Join(" | ", fpsHits)}).");
+        Assert(PilotStrap.Core.UI.SettingsSearch.Search(srch, "discord rich").Single().PageKey == "discord", "Várias palavras: todas precisam aparecer.");
+        Assert(!PilotStrap.Core.UI.SettingsSearch.Search(srch, "   ").Any() && !PilotStrap.Core.UI.SettingsSearch.Search(srch, "xyzzy").Any(), "Busca vazia ou sem resultado não quebra.");
+    }
+
     // 17. Metadados de versão dos executáveis (estúdio dead pilot e versão de cada edição)
     foreach (var (asm, expectedVersion, studio) in new[]
              {

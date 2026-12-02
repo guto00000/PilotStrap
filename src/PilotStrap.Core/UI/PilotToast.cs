@@ -94,7 +94,7 @@ public static class PilotToast
             var accent = Brush(isError ? "CoralAccentBrush" : "AmberAccentBrush", Brushes.White);
             _icon.Foreground = accent;
             Text.Foreground = Brush("TextPrimaryBrush", Brushes.White);
-            _border.Background = Brush("SlateElevatedBrush", new SolidColorBrush(Color.FromRgb(0x22, 0x22, 0x2A)));
+            _border.Background = Brush("ObsidianBgBrush", new SolidColorBrush(Color.FromRgb(0x22, 0x22, 0x2A))); // opaco: legível sobre qualquer card
             _border.BorderBrush = accent;
             _border.Margin = new Thickness(leftOffset, 0, 0, bottomOffset);
             _border.Visibility = Visibility.Visible;

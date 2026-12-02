@@ -83,6 +83,7 @@
             <Border Grid.Column="0" Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,1,0" Padding="10,6,10,14">
                 <DockPanel LastChildFill="False">
                     <StackPanel DockPanel.Dock="Top">
+                        <ContentControl x:Name="SearchHost" Focusable="False" />
                         <TextBlock Text="Principal" Style="{StaticResource PilotNavGroupHeaderText}" />
                         <RadioButton x:Name="NavHome" Content="Início" Tag="&#xE80F;" GroupName="MainNav" IsChecked="True" Checked="OnNavChanged" Style="{StaticResource PilotSidebarNavStyle}" />
 
