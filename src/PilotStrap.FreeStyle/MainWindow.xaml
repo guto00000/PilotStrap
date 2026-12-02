@@ -450,37 +450,37 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <Border Grid.Column="0" Style="{StaticResource PilotCardStyle}" Padding="14,12">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Border Width="26" Height="26" CornerRadius="13" Background="{StaticResource AccentSoftBrush}" Margin="0,0,12,0" VerticalAlignment="Top">
+                                    <DockPanel LastChildFill="True">
+                                        <Border Width="26" Height="26" CornerRadius="13" Background="{StaticResource AccentSoftBrush}" Margin="0,0,12,0" VerticalAlignment="Top" DockPanel.Dock="Left">
                                             <TextBlock Text="1" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" Foreground="{StaticResource AmberAccentBrush}" />
                                         </Border>
                                         <StackPanel>
-                                            <TextBlock Text="Baixe o ReShade" FontWeight="SemiBold" />
-                                            <TextBlock Text="ReShade + efeitos SweetFX e prod80 (só uma vez)." FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+                                            <TextBlock Text="Baixe o ReShade" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="ReShade + efeitos SweetFX e prod80 (só uma vez)." FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
                                         </StackPanel>
-                                    </StackPanel>
+                                    </DockPanel>
                                 </Border>
                                 <Border Grid.Column="2" Style="{StaticResource PilotCardStyle}" Padding="14,12">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Border Width="26" Height="26" CornerRadius="13" Background="{StaticResource AccentSoftBrush}" Margin="0,0,12,0" VerticalAlignment="Top">
+                                    <DockPanel LastChildFill="True">
+                                        <Border Width="26" Height="26" CornerRadius="13" Background="{StaticResource AccentSoftBrush}" Margin="0,0,12,0" VerticalAlignment="Top" DockPanel.Dock="Left">
                                             <TextBlock Text="2" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" Foreground="{StaticResource AmberAccentBrush}" />
                                         </Border>
                                         <StackPanel>
-                                            <TextBlock Text="Ative e escolha um preset" FontWeight="SemiBold" />
-                                            <TextBlock Text="Nítido (leve) gasta quase nada de FPS." FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+                                            <TextBlock Text="Ative e escolha um preset" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="Nítido (leve) gasta quase nada de FPS." FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
                                         </StackPanel>
-                                    </StackPanel>
+                                    </DockPanel>
                                 </Border>
                                 <Border Grid.Column="4" Style="{StaticResource PilotCardStyle}" Padding="14,12">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Border Width="26" Height="26" CornerRadius="13" Background="{StaticResource AccentSoftBrush}" Margin="0,0,12,0" VerticalAlignment="Top">
+                                    <DockPanel LastChildFill="True">
+                                        <Border Width="26" Height="26" CornerRadius="13" Background="{StaticResource AccentSoftBrush}" Margin="0,0,12,0" VerticalAlignment="Top" DockPanel.Dock="Left">
                                             <TextBlock Text="3" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" Foreground="{StaticResource AmberAccentBrush}" />
                                         </Border>
                                         <StackPanel>
-                                            <TextBlock Text="No jogo, aperte Home" FontWeight="SemiBold" />
-                                            <TextBlock Text="Abre o menu do ReShade; Home de novo fecha." FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+                                            <TextBlock Text="No jogo, aperte Home" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="Abre o menu do ReShade; Home de novo fecha." FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
                                         </StackPanel>
-                                    </StackPanel>
+                                    </DockPanel>
                                 </Border>
                             </Grid>
 

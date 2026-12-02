@@ -175,16 +175,19 @@ public partial class MainWindow : Window
         if (!_config.EnableDiscordRichPresence)
         {
             DiscordStatusDot.Fill = (System.Windows.Media.Brush)FindResource("TextSubtleBrush");
+            DiscordStatusText.Foreground = (System.Windows.Media.Brush)FindResource("TextMutedBrush");
             DiscordStatusText.Text = "Rich Presence desligado.";
         }
         else if (!_monitor.IsDiscordConnected)
         {
             DiscordStatusDot.Fill = (System.Windows.Media.Brush)FindResource("TextSubtleBrush");
+            DiscordStatusText.Foreground = (System.Windows.Media.Brush)FindResource("TextMutedBrush");
             DiscordStatusText.Text = "Discord não encontrado (abra o app do Discord no PC).";
         }
         else
         {
             DiscordStatusDot.Fill = (System.Windows.Media.Brush)FindResource("MangoGoldBrush");
+            DiscordStatusText.Foreground = (System.Windows.Media.Brush)FindResource("AmberAccentBrush");
             DiscordStatusText.Text = session is null
                 ? (_monitor.IsRobloxRunning ? "Conectado • no menu do Roblox" : "Conectado • aparece quando o Roblox abrir")
                 : $"Conectado • {DiscordPreviewDetails.Text} via PilotStrap LEAGUE";
