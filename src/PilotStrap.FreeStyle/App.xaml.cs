@@ -40,6 +40,17 @@ public partial class App : Application
         // volta da resolução (DLDSR) continuam em segundo plano e o processo sai sozinho quando o Roblox fecha.
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
+        // Rede de segurança: arquivo travado/sem permissão em qualquer handler da interface vira aviso, não fecha o app.
+        // Qualquer outro erro continua derrubando (para não esconder bug).
+        DispatcherUnhandledException += (_, args) =>
+        {
+            if (SaveErrors.IsFileProblem(args.Exception))
+            {
+                args.Handled = true;
+                MessageBox.Show(SaveErrors.DescribeLong(args.Exception), "PilotStrap FreeStyle", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        };
+
         // Destaque Fluent (WPF-UI) na cor da edição: toggles ligados, foco e seleção.
         Wpf.Ui.Appearance.ApplicationAccentColorManager.Apply(
             System.Windows.Media.Color.FromRgb(0xB8, 0x66, 0xF7), Wpf.Ui.Appearance.ApplicationTheme.Dark);

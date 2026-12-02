@@ -839,6 +839,30 @@ try
         Assert(new DownloadMeter(0).Fraction == 0, "Manifesto sem tamanhos não divide por zero.");
     }
 
+    // 30. FreeStyle: arquivo travado vira aviso em português; erro de rede não é confundido com isso
+    {
+        var lockedPath = Path.Combine(tempBase, "travado", "ClientAppSettings.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(lockedPath)!);
+        File.WriteAllText(lockedPath, "{}");
+        Exception? lockErr = null;
+        using (new FileStream(lockedPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            try { File.WriteAllText(lockedPath, "{\"x\":1}"); } catch (Exception ex) { lockErr = ex; }
+        }
+
+        Assert(lockErr is IOException && PilotStrap.FreeStyle.SaveErrors.IsFileProblem(lockErr), $"Arquivo aberto por outro processo = problema de arquivo ({lockErr?.GetType().Name} {lockErr?.HResult:X}).");
+        var lockMsg = PilotStrap.FreeStyle.SaveErrors.Describe(lockErr!);
+        Assert(lockMsg == "Não salvou: ClientAppSettings.json bloqueado. Feche o Roblox e repita." && lockMsg.Length <= 76, $"Aviso cita o arquivo: '{lockMsg}'.");
+        Assert(PilotStrap.FreeStyle.SaveErrors.IsFileProblem(new UnauthorizedAccessException(@"Access to the path 'C:\x\launcher.json' is denied."))
+               && PilotStrap.FreeStyle.SaveErrors.Describe(new UnauthorizedAccessException(@"Access to the path 'C:\x\launcher.json' is denied.")).Contains("launcher.json"),
+            "Sem permissão = problema de arquivo, com o nome do arquivo.");
+        Assert(!PilotStrap.FreeStyle.SaveErrors.IsFileProblem(new IOException("Não foi possível baixar RobloxApp.zip depois de 4 tentativas.")),
+            "Falha de download (IOException genérica) não vira aviso de arquivo travado.");
+        Assert(!PilotStrap.FreeStyle.SaveErrors.IsFileProblem(new InvalidOperationException("bug")), "Bug de verdade não é escondido.");
+        Assert(PilotStrap.FreeStyle.SaveErrors.Describe(new IOException("sem caminho", unchecked((int)0x80070020))).Contains("arquivo bloqueado"),
+            "Sem caminho na mensagem, aviso genérico.");
+    }
+
     // 28. FreeStyle: allowlist de FastFlags ao vivo (formato do Roblox, cache, sem rede e lista que encolheu)
     {
         static string SettingsJson(params string[] allowed) =>

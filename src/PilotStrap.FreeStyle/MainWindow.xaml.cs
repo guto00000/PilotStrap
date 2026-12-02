@@ -285,7 +285,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"Falha ao preparar pacotes: {ex.Message}";
+            StatusText.Text = SaveErrors.IsFileProblem(ex) ? SaveErrors.Describe(ex) : $"Falha ao preparar pacotes: {ex.Message}";
             VersionStatusText.Text = "Instalação pendente — clique em Verificar Pacotes.";
             return false;
         }
@@ -428,7 +428,11 @@ public partial class MainWindow : Window
         }
 
         _config.DiscordApplicationId = id.Length == 0 ? null : id;
-        ClientAppSettingsManager.SaveConfig(_env, _config);
+        if (!TrySave(() => ClientAppSettingsManager.SaveConfig(_env, _config)))
+        {
+            return;
+        }
+
         _monitor.ApplyDiscordApplicationId();
         UpdateDiscordPreview(_monitor.Current);
         StatusText.Text = id.Length == 0 ? "Usando o app oficial Pilot strap no Discord." : "Application ID do Discord salvo; reconectando o Rich Presence.";
@@ -486,21 +490,43 @@ public partial class MainWindow : Window
         RefreshPresetAndQuickTiles();
     }
 
-    private void SaveAndApply()
+    /// <summary>Salva e aplica. Com arquivo travado (antivírus, Roblox aberto) mostra o aviso e devolve false, sem fechar o app.</summary>
+    private bool SaveAndApply() => TrySave(() =>
     {
         _config.EnableDiscordRichPresence = DiscordRpcCheck.IsChecked == true;
         _config.SyncGlobalBasicSettingsFps = SyncGbsCheck.IsChecked == true;
         ClientAppSettingsManager.SaveConfig(_env, _config);
         _policy.SanitizeAndPersist(_env, _config);
         RefreshUiState();
+    });
+
+    private bool TrySave(Action save)
+    {
+        try
+        {
+            save();
+            return true;
+        }
+        catch (Exception ex) when (SaveErrors.IsFileProblem(ex))
+        {
+            StatusText.Text = SaveErrors.Describe(ex);
+            return false;
+        }
     }
 
     private void SelectVisual(FreeStyleVisualPreset preset)
     {
+        var (oldPreset, oldCorePreset) = (_visual.Preset, _config.SelectedPreset);
         _visual.Preset = preset;
-        FreeStyleVisualProfiles.Save(_env, _visual);
         _config.SelectedPreset = FreeStyleVisualProfiles.ToCorePreset(preset);
-        SaveAndApply();
+        if (!TrySave(() => FreeStyleVisualProfiles.Save(_env, _visual)) || !SaveAndApply())
+        {
+            // não salvou: volta ao que está no disco, senão o próximo save gravaria um visual que o jogador não viu aplicado
+            (_visual.Preset, _config.SelectedPreset) = (oldPreset, oldCorePreset);
+            TrySave(() => FreeStyleVisualProfiles.Save(_env, _visual));
+            return;
+        }
+
         RefreshRtxUi();
 
         var extra = preset != FreeStyleVisualPreset.CinemaPlus
@@ -576,9 +602,18 @@ public partial class MainWindow : Window
             return;
         }
 
+        var (oldW, oldH) = (_visual.DldsrWidth, _visual.DldsrHeight);
         _visual.DldsrWidth = choice.Mode.Width;
         _visual.DldsrHeight = choice.Mode.Height;
-        FreeStyleVisualProfiles.Save(_env, _visual);
+        if (!TrySave(() => FreeStyleVisualProfiles.Save(_env, _visual)))
+        {
+            (_visual.DldsrWidth, _visual.DldsrHeight) = (oldW, oldH);
+            var message = StatusText.Text;
+            RefreshRtxUi();
+            StatusText.Text = message;
+            return;
+        }
+
         StatusText.Text = $"DLDSR do Cinema ++: {choice.Label}.";
     }
 
@@ -590,7 +625,15 @@ public partial class MainWindow : Window
         }
 
         _visual.UseDldsr = DldsrToggle.IsChecked == true;
-        FreeStyleVisualProfiles.Save(_env, _visual);
+        if (!TrySave(() => FreeStyleVisualProfiles.Save(_env, _visual)))
+        {
+            _visual.UseDldsr = !_visual.UseDldsr;
+            var message = StatusText.Text;
+            RefreshRtxUi(); // o toggle volta para o que está salvo
+            StatusText.Text = message;
+            return;
+        }
+
         if (!_visual.UseDldsr)
         {
             _dldsr.End();
@@ -637,15 +680,22 @@ public partial class MainWindow : Window
             return;
         }
 
+        var (oldMode, oldFixed, oldTarget) = (_fps.Mode, _fps.FixedFps, _config.TargetFps);
         _fps.Mode = choice.Mode;
         if (choice.Mode == FpsMode.Fixed)
         {
             _fps.FixedFps = choice.Fps;
         }
 
-        FpsPlanner.Save(_env, _fps);
         _config.TargetFps = FpsPlanner.ResolveTarget(_fps, _monitorHz);
-        SaveAndApply();
+        if (!TrySave(() => FpsPlanner.Save(_env, _fps)) || !SaveAndApply())
+        {
+            (_fps.Mode, _fps.FixedFps, _config.TargetFps) = (oldMode, oldFixed, oldTarget);
+            TrySave(() => FpsPlanner.Save(_env, _fps));
+            PopulateFpsChoices(); // a lista volta para o limite salvo
+            return;
+        }
+
         StatusText.Text = $"FPS: {FpsShortLabel()}. Vale na próxima vez que o Roblox abrir.";
     }
 
