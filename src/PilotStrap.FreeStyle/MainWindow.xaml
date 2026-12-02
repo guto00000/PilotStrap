@@ -906,6 +906,40 @@
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Style="{StaticResource PilotRowIconBoxStyle}">
+                                                    <TextBlock Text="&#xE7FC;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                                    <TextBlock Text="Mostrar qual jogo está aberto" Style="{StaticResource PilotSettingTitleText}" />
+                                                    <TextBlock Text="Desligado: aparece só &quot;Jogando Roblox&quot;, sem nome, ícone nem botões." Style="{StaticResource PilotSettingDescText}" />
+                                                </StackPanel>
+                                                <ui:ToggleSwitch x:Name="DiscordShowGameCheck" Grid.Column="2" Checked="OnConfigSwitchChanged" Unchecked="OnConfigSwitchChanged" />
+                                            </Grid>
+                                        </Border>
+                                        <Border Style="{StaticResource PilotSettingRowStyle}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Style="{StaticResource PilotRowIconBoxStyle}">
+                                                    <TextBlock Text="&#xE8FA;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                                    <TextBlock Text="Botão &quot;Entrar no Servidor&quot;" Style="{StaticResource PilotSettingTitleText}" />
+                                                    <TextBlock Text="Deixa amigos entrarem no mesmo servidor pelo seu perfil. Desligue para jogar sem visitas." Style="{StaticResource PilotSettingDescText}" />
+                                                </StackPanel>
+                                                <ui:ToggleSwitch x:Name="DiscordJoinButtonCheck" Grid.Column="2" Checked="OnConfigSwitchChanged" Unchecked="OnConfigSwitchChanged" />
+                                            </Grid>
+                                        </Border>
+                                        <Border Style="{StaticResource PilotSettingRowStyle}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
                                                 <Border Style="{StaticResource PilotRowIconBoxStyle}" VerticalAlignment="Top">
                                                     <TextBlock Text="&#xE8D7;" Style="{StaticResource PilotIconText}" FontSize="16" />
@@ -968,10 +1002,11 @@
                                                 <TextBlock x:Name="DiscordPreviewTag" Text="PilotStrap FREESTYLE" FontSize="11" Foreground="{StaticResource TextSubtleBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
                                             </StackPanel>
                                         </Grid>
-                                        <Border Background="{StaticResource SlateElevatedBrush}" CornerRadius="4" Padding="0,7" Margin="0,14,0,6">
+                                        <Border Height="8" />
+                                        <Border x:Name="DiscordPreviewJoinButton" Background="{StaticResource SlateElevatedBrush}" CornerRadius="4" Padding="0,7" Margin="0,6,0,0">
                                             <TextBlock Text="Entrar no Servidor" HorizontalAlignment="Center" FontSize="12" />
                                         </Border>
-                                        <Border Background="{StaticResource SlateElevatedBrush}" CornerRadius="4" Padding="0,7">
+                                        <Border x:Name="DiscordPreviewPageButton" Background="{StaticResource SlateElevatedBrush}" CornerRadius="4" Padding="0,7" Margin="0,6,0,0">
                                             <TextBlock Text="Página do Jogo" HorizontalAlignment="Center" FontSize="12" />
                                         </Border>
                                     </StackPanel>

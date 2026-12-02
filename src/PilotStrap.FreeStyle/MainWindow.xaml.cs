@@ -94,6 +94,9 @@ public partial class MainWindow : Window
         }, ApplyNavigation);
 
         DiscordRpcCheck.IsChecked = _config.EnableDiscordRichPresence;
+        DiscordShowGameCheck.IsChecked = _config.DiscordShowGame;
+        DiscordJoinButtonCheck.IsChecked = _config.DiscordShowJoinButton;
+        DiscordJoinButtonCheck.IsEnabled = _config.DiscordShowGame;
         SyncGbsCheck.IsChecked = _config.SyncGlobalBasicSettingsFps;
         GraySkyCheck.IsChecked = _config.UserCustomFlags.TryGetValue("FFlagDebugSkyGray", out var val)
                                  && string.Equals(val, "True", StringComparison.OrdinalIgnoreCase);
@@ -350,11 +353,14 @@ public partial class MainWindow : Window
         DiscordPreviewApp.Text = customId ? $"App personalizado ({_config.DiscordApplicationId})" : "Pilot strap";
         DiscordPreviewTag.Text = DiscordRichPresencePipe.GetEditionTag(EditionKind.FreeStyle);
 
+        DiscordPreviewJoinButton.Visibility = _config.DiscordShowGame && _config.DiscordShowJoinButton ? Visibility.Visible : Visibility.Collapsed;
+        DiscordPreviewPageButton.Visibility = _config.DiscordShowGame ? Visibility.Visible : Visibility.Collapsed;
         if (session is not null)
         {
-            DiscordPreviewDetails.Text = string.IsNullOrWhiteSpace(session.GameName) ? $"Roblox (Place {session.PlaceId})" : session.GameName;
+            DiscordPreviewDetails.Text = !_config.DiscordShowGame ? DiscordRichPresencePipe.HiddenGameDetails
+                : string.IsNullOrWhiteSpace(session.GameName) ? $"Roblox (Place {session.PlaceId})" : session.GameName;
             DiscordPreviewState.Text = DiscordRichPresencePipe.FreeStyleState;
-            DiscordPreviewImage.ImageSource = TryLoad(session.GameIconUrl);
+            DiscordPreviewImage.ImageSource = _config.DiscordShowGame ? TryLoad(session.GameIconUrl) : null;
         }
         else
         {
@@ -525,6 +531,9 @@ public partial class MainWindow : Window
     private bool SaveAndApply(bool announce = true) => TrySave(() =>
     {
         _config.EnableDiscordRichPresence = DiscordRpcCheck.IsChecked == true;
+        _config.DiscordShowGame = DiscordShowGameCheck.IsChecked == true;
+        _config.DiscordShowJoinButton = DiscordJoinButtonCheck.IsChecked == true;
+        DiscordJoinButtonCheck.IsEnabled = _config.DiscordShowGame;
         _config.SyncGlobalBasicSettingsFps = SyncGbsCheck.IsChecked == true;
         ClientAppSettingsManager.SaveConfig(_env, _config);
         _policy.SanitizeAndPersist(_env, _config);
@@ -764,7 +773,7 @@ public partial class MainWindow : Window
         }
 
         SaveAndApply();
-        if (ReferenceEquals(sender, DiscordRpcCheck))
+        if (ReferenceEquals(sender, DiscordRpcCheck) || ReferenceEquals(sender, DiscordShowGameCheck) || ReferenceEquals(sender, DiscordJoinButtonCheck))
         {
             await _monitor.RefreshNowAsync();
             UpdateDiscordPreview(_monitor.Current);

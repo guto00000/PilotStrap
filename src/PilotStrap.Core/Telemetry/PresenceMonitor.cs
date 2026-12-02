@@ -144,7 +144,7 @@ public sealed class PresenceMonitor : IDisposable
             return;
         }
 
-        _discord.UpdateGameSessionPresence(_edition, session);
+        _discord.UpdateGameSessionPresence(_edition, session, _config.DiscordShowJoinButton, _config.DiscordShowGame);
     }
 
     /// <summary>Troca o Application ID do Discord (reconecta com o novo app).</summary>

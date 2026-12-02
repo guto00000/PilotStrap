@@ -13,5 +13,11 @@ public sealed class LauncherConfig
 
     /// <summary>Application ID do seu app no Discord (o nome dele aparece como "Jogando &lt;nome&gt;").</summary>
     public string? DiscordApplicationId { get; set; }
+
+    /// <summary>Botão "Entrar no Servidor" no Discord (padrão: sim). Só o FreeStyle mostra a opção.</summary>
+    public bool DiscordShowJoinButton { get; set; } = true;
+
+    /// <summary>Mostrar qual jogo está aberto no Discord (padrão: sim). Desligado: só "Roblox", sem ícone nem botões.</summary>
+    public bool DiscordShowGame { get; set; } = true;
     public Dictionary<string, string> UserCustomFlags { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }

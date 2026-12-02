@@ -221,6 +221,15 @@ try
     var noJobJson = DiscordRichPresencePipe.BuildGameActivityJson(EditionKind.FreeStyle, mockSession with { JobId = "N/A" }, 1);
     Assert(!noJobJson.Contains("gameInstanceId"), "Sem JobId não deve existir botão Entrar no Servidor.");
 
+    // Opções do FreeStyle: sem botão Entrar; sem mostrar o jogo (padrão continua igual para a Leagues)
+    var noJoinJson = DiscordRichPresencePipe.BuildGameActivityJson(EditionKind.FreeStyle, mockSession, 1, showJoinButton: false);
+    Assert(!noJoinJson.Contains("gameInstanceId") && noJoinJson.Contains("roblox.com/games/123456789\"") && noJoinJson.Contains("Azure Latch"), "Sem botão Entrar: o resto continua.");
+    var hiddenJson = DiscordRichPresencePipe.BuildGameActivityJson(EditionKind.FreeStyle, mockSession, 1, showGame: false);
+    Assert(hiddenJson.Contains(DiscordRichPresencePipe.HiddenGameDetails) && !hiddenJson.Contains("Azure") && !hiddenJson.Contains("rbxcdn")
+           && !hiddenJson.Contains("123456789") && !hiddenJson.Contains("gameInstanceId"), "Jogo escondido: sem nome, criador, ícone, place nem botões.");
+    var defaultCfg = new LauncherConfig();
+    Assert(defaultCfg.DiscordShowGame && defaultCfg.DiscordShowJoinButton, "Padrão: mostra jogo e botão (Leagues não muda).");
+
     // 11. Parser de log do RobloxActivityWatcher (entrada, IP UDMUX, horário real e saída)
     const string joinLog =
         "2026-12-01T10:00:00.000Z,1.0,1a2b,6 [FLog::Output] Settings loaded\n" +

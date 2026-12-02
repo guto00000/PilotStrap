@@ -123,7 +123,7 @@ public sealed class DiscordRichPresencePipe : IDisposable
         UpdatePresence(details, state, largeText);
     }
 
-    public void UpdateGameSessionPresence(EditionKind edition, ServerSessionInfo? session)
+    public void UpdateGameSessionPresence(EditionKind edition, ServerSessionInfo? session, bool showJoinButton = true, bool showGame = true)
     {
         if (session is null || string.IsNullOrWhiteSpace(session.PlaceId) || !long.TryParse(session.PlaceId, out _))
         {
@@ -131,21 +131,27 @@ public sealed class DiscordRichPresencePipe : IDisposable
             return;
         }
 
-        var key = $"game|{edition}|{session.PlaceId}|{session.JobId}|{session.GameName}|{session.GameIconUrl}";
-        SendActivity(key, BuildGameActivityJson(edition, session, Environment.ProcessId));
+        var key = $"game|{edition}|{session.PlaceId}|{session.JobId}|{session.GameName}|{session.GameIconUrl}|{showJoinButton}|{showGame}";
+        SendActivity(key, BuildGameActivityJson(edition, session, Environment.ProcessId, showJoinButton, showGame));
     }
 
-    public static string BuildGameActivityJson(EditionKind edition, ServerSessionInfo session, int pid)
+    /// <summary>Texto mostrado no lugar do jogo quando o jogador esconde qual jogo está aberto.</summary>
+    public const string HiddenGameDetails = "Jogando Roblox";
+
+    /// <param name="showJoinButton">Falso: sem o botão "Entrar no Servidor" (ninguém entra no seu servidor pelo Discord).</param>
+    /// <param name="showGame">Falso: não diz qual jogo (sem nome, ícone, criador nem botões).</param>
+    public static string BuildGameActivityJson(EditionKind edition, ServerSessionInfo session, int pid, bool showJoinButton = true, bool showGame = true)
     {
-        var details = Clamp(!string.IsNullOrWhiteSpace(session.GameName)
-            ? session.GameName
-            : $"Roblox (Place {session.PlaceId})");
+        var details = Clamp(!showGame ? HiddenGameDetails
+            : !string.IsNullOrWhiteSpace(session.GameName)
+                ? session.GameName
+                : $"Roblox (Place {session.PlaceId})");
 
         var state = edition == EditionKind.Leagues ? LeaguesState : FreeStyleState;
-        var hasIcon = !string.IsNullOrWhiteSpace(session.GameIconUrl);
+        var hasIcon = showGame && !string.IsNullOrWhiteSpace(session.GameIconUrl);
 
         var buttons = new List<object>();
-        if (!string.IsNullOrWhiteSpace(session.JobId) && Guid.TryParse(session.JobId, out _))
+        if (showGame && showJoinButton && !string.IsNullOrWhiteSpace(session.JobId) && Guid.TryParse(session.JobId, out _))
         {
             // O Discord só aceita links http(s) em botões; esta página do Roblox abre o cliente
             // direto no mesmo servidor (mesmo formato usado por outros bootstrappers).
@@ -156,11 +162,14 @@ public sealed class DiscordRichPresencePipe : IDisposable
             });
         }
 
-        buttons.Add(new
+        if (showGame)
         {
-            label = ClampLabel(GamePageButtonLabel),
-            url = $"https://www.roblox.com/games/{session.PlaceId}"
-        });
+            buttons.Add(new
+            {
+                label = ClampLabel(GamePageButtonLabel),
+                url = $"https://www.roblox.com/games/{session.PlaceId}"
+            });
+        }
 
         return JsonSerializer.Serialize(new
         {
@@ -183,7 +192,7 @@ public sealed class DiscordRichPresencePipe : IDisposable
                     assets = new
                     {
                         large_image = hasIcon ? session.GameIconUrl : LogoAssetKey,
-                        large_text = Clamp(BuildGameLargeText(details, session.CreatorName, edition)),
+                        large_text = Clamp(showGame ? BuildGameLargeText(details, session.CreatorName, edition) : GetEditionTag(edition)),
                         small_image = LogoAssetKey,
                         small_text = Clamp(GetEditionTag(edition))
                     },
