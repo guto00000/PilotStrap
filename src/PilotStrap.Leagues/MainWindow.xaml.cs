@@ -317,9 +317,9 @@ public partial class MainWindow : Window
         _config.EnableDiscordRichPresence = DiscordRpcCheck.IsChecked == true;
         _config.SyncGlobalBasicSettingsFps = SyncGbsCheck.IsChecked == true;
         ClientAppSettingsManager.SaveConfig(_env, _config);
-        PilotToast.Show(RootGrid, "Salvo — vale na próxima vez que o Roblox abrir", bottomOffset: 78);
         _lastReport = _policy.SanitizeAndPersist(_env, _config);
         RefreshUiState();
+        PilotToast.Show(RootGrid, "Salvo — vale na próxima vez que o Roblox abrir", bottomOffset: 78);
         StatusText.Text = $"{PresetProfiles.GetPresetDisplayName(preset)} aplicado (travas da liga conferidas).";
     }
 
@@ -338,9 +338,9 @@ public partial class MainWindow : Window
         {
             _config.TargetFps = Math.Min(fps, LeaguesHardcodedPolicy.MaxFpsCap);
             ClientAppSettingsManager.SaveConfig(_env, _config);
-            PilotToast.Show(RootGrid, "Salvo — vale na próxima vez que o Roblox abrir", bottomOffset: 78);
             _lastReport = _policy.SanitizeAndPersist(_env, _config);
             RefreshUiState();
+            PilotToast.Show(RootGrid, "Salvo — vale na próxima vez que o Roblox abrir", bottomOffset: 78);
         }
     }
 
@@ -371,9 +371,9 @@ public partial class MainWindow : Window
 
         _config.UserCustomFlags["DFFlagDisableDPIScale"] = DisableDpiCheck.IsChecked == true ? "True" : "False";
         ClientAppSettingsManager.SaveConfig(_env, _config);
-        PilotToast.Show(RootGrid, "Salvo — vale na próxima vez que o Roblox abrir", bottomOffset: 78);
         _lastReport = _policy.SanitizeAndPersist(_env, _config, _config.UserCustomFlags);
         RefreshUiState();
+        PilotToast.Show(RootGrid, "Salvo — vale na próxima vez que o Roblox abrir", bottomOffset: 78);
     }
 
     private void OnCopyJson(object sender, RoutedEventArgs e)

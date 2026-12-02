@@ -184,7 +184,7 @@ public sealed class TrayIcon : IDisposable
     {
         if (msg == CallbackMessage)
         {
-            switch ((int)lParam)
+            switch ((int)(lParam.ToInt64() & 0xFFFF)) // evento na palavra baixa
             {
                 case WmRButtonUp:
                     ShowMenu();

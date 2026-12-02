@@ -22,6 +22,8 @@ public static class IntegrationStore
     public const int MaxApps = 10;
     public const int MaxArguments = 512;
 
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+
     public static string FilePath(IsolatedEnvironment env) => System.IO.Path.Combine(env.ConfigDirectory, "integrations.json");
 
     public static List<IntegrationApp> Load(IsolatedEnvironment env)
@@ -46,7 +48,7 @@ public static class IntegrationStore
     public static void Save(IsolatedEnvironment env, IReadOnlyList<IntegrationApp> apps)
     {
         Directory.CreateDirectory(env.ConfigDirectory);
-        File.WriteAllText(FilePath(env), JsonSerializer.Serialize(apps.Take(MaxApps), new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(FilePath(env), JsonSerializer.Serialize(apps.Take(MaxApps), JsonOptions));
     }
 
     /// <summary>Null se o caminho serve; senão o motivo em português.</summary>
@@ -224,9 +226,9 @@ public sealed class IntegrationRunner
             {
                 try
                 {
-                    if (!p.HasExited && !p.CloseMainWindow())
+                    if (!p.HasExited)
                     {
-                        p.Kill(); // sem janela (só na bandeja): não há como pedir para fechar
+                        p.CloseMainWindow(); // sem janela (só na bandeja) não faz nada: cai no Kill depois da espera
                     }
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)

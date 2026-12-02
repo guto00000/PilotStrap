@@ -31,6 +31,8 @@ public sealed class FreeStyleUpdateChecker
         _statePath = Path.Combine(env.ConfigDirectory, "update-check.json");
     }
 
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+
     public static Version CurrentVersion
     {
         get
@@ -163,7 +165,7 @@ public sealed class FreeStyleUpdateChecker
     private void SaveState(UpdateState state)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_statePath)!);
-        File.WriteAllText(_statePath, JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(_statePath, JsonSerializer.Serialize(state, JsonOptions));
     }
 
     private sealed class UpdateState

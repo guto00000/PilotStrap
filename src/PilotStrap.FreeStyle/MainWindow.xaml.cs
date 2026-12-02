@@ -147,10 +147,18 @@ public partial class MainWindow : Window
     private async Task RefreshAllowlistAsync()
     {
         var allowlist = new LiveFlagAllowlist(_env);
-        ShowAllowlistStatus(allowlist.Current());
+        var before = allowlist.Current();
+        _allowlist = before;
+        ShowAllowlistStatus(before);
         var snapshot = await allowlist.RefreshAsync();
+        _allowlist = snapshot;
         ShowAllowlistStatus(snapshot);
         RefreshCustomFlags();
+        if (snapshot.Source == before.Source && snapshot.FetchedAtUtc == before.FetchedAtUtc)
+        {
+            return; // mesma lista: nada a regravar
+        }
+
         try
         {
             _policy.SanitizeAndPersist(_env, _config); // aplica a lista nova, se mudou
@@ -528,7 +536,35 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Salva e aplica. Com arquivo travado (antivírus, Roblox aberto) mostra o aviso e devolve false, sem fechar o app.</summary>
-    private bool SaveAndApply(bool announce = true) => TrySave(() =>
+    private bool SaveAndApply(bool announce = true)
+    {
+        var old = (_config.EnableDiscordRichPresence, _config.SyncGlobalBasicSettingsFps, _config.DiscordShowGame, _config.DiscordShowJoinButton);
+        if (SaveAndApplyCore(announce))
+        {
+            return true;
+        }
+
+        (_config.EnableDiscordRichPresence, _config.SyncGlobalBasicSettingsFps, _config.DiscordShowGame, _config.DiscordShowJoinButton) = old;
+        _restoringSwitches = true;
+        try
+        {
+            DiscordRpcCheck.IsChecked = old.Item1;
+            SyncGbsCheck.IsChecked = old.Item2;
+            DiscordShowGameCheck.IsChecked = old.Item3;
+            DiscordJoinButtonCheck.IsChecked = old.Item4;
+            DiscordJoinButtonCheck.IsEnabled = old.Item3;
+        }
+        finally
+        {
+            _restoringSwitches = false;
+        }
+
+        return false;
+    }
+
+    private bool _restoringSwitches;
+
+    private bool SaveAndApplyCore(bool announce) => TrySave(() =>
     {
         _config.EnableDiscordRichPresence = DiscordRpcCheck.IsChecked == true;
         _config.DiscordShowGame = DiscordShowGameCheck.IsChecked == true;
@@ -760,19 +796,33 @@ public partial class MainWindow : Window
             return;
         }
 
+        var had = _config.UserCustomFlags.TryGetValue("FFlagDebugSkyGray", out var previous);
         _config.UserCustomFlags["FFlagDebugSkyGray"] = GraySkyCheck.IsChecked == true ? "True" : "False";
-        SaveAndApply();
+        if (!SaveAndApply())
+        {
+            // não salvou: volta ao que está no disco (senão o próximo save gravaria o valor que falhou)
+            _config.UserCustomFlags.Remove("FFlagDebugSkyGray");
+            if (had)
+            {
+                _config.UserCustomFlags["FFlagDebugSkyGray"] = previous!;
+            }
+        }
+
         RefreshCustomFlags();
     }
 
     private async void OnConfigSwitchChanged(object sender, RoutedEventArgs e)
     {
-        if (!IsLoaded)
+        if (!IsLoaded || _restoringSwitches)
         {
             return;
         }
 
-        SaveAndApply();
+        if (!SaveAndApply())
+        {
+            return;
+        }
+
         if (ReferenceEquals(sender, DiscordRpcCheck) || ReferenceEquals(sender, DiscordShowGameCheck) || ReferenceEquals(sender, DiscordJoinButtonCheck))
         {
             await _monitor.RefreshNowAsync();
@@ -784,7 +834,10 @@ public partial class MainWindow : Window
 
     private bool _syncingGraySky;
 
-    private IReadOnlySet<string> AllowedFlags() => new LiveFlagAllowlist(_env).Current().Flags;
+    private AllowlistSnapshot? _allowlist;
+
+    /// <summary>Lista em uso (lida do disco uma vez; atualizada quando a busca no Roblox termina).</summary>
+    private IReadOnlySet<string> AllowedFlags() => (_allowlist ??= new LiveFlagAllowlist(_env).Current()).Flags;
 
     /// <summary>Redesenha a lista e mantém o atalho "céu cinza" da página Gráficos igual ao que está salvo.</summary>
     private void RefreshCustomFlags()

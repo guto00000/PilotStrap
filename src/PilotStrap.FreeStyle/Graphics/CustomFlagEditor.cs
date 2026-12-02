@@ -189,7 +189,9 @@ public static class CustomFlagEditor
     public static string Export(IReadOnlyDictionary<string, string> flags) =>
         JsonSerializer.Serialize(
             flags.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase).ToDictionary(kv => kv.Key, kv => kv.Value),
-            new JsonSerializerOptions { WriteIndented = true });
+            JsonOptions);
+
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
     /// <summary>Sugestões para o que foi digitado: primeiro as que começam com o texto, depois as que contêm.</summary>
     public static IReadOnlyList<string> Suggest(string? typed, IEnumerable<string> allowed, int max = 8)

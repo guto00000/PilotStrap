@@ -24,6 +24,8 @@ public partial class App : Application
     private MainWindow? _settingsWindow;
     private TrayIcon? _tray;
     private int _launchesInFlight;
+    private Task? _allowlistRefresh;
+    private DateTimeOffset _allowlistRefreshStartedUtc;
     private DateTimeOffset _lastLaunchUtc = DateTimeOffset.MinValue;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -113,8 +115,9 @@ public partial class App : Application
             Interlocked.Increment(ref _launchesInFlight);
             try
             {
-                // Lista de FastFlags aceitas pelo Roblox (no máximo 1 busca por dia; sem rede usa a salva).
-                await new LiveFlagAllowlist(env).RefreshAsync();
+                // Lista de FastFlags aceitas pelo Roblox (no máximo 1 busca por dia; sem rede usa a salva). O launch
+                // espera no máximo 1,5 s: com rede ruim a busca termina em segundo plano e vale no próximo launch.
+                await Task.WhenAny(RefreshAllowlistOnce(env), Task.Delay(TimeSpan.FromSeconds(1.5)));
                 await RobloxBootstrapperRunner.LaunchAsync(env, policy, config, uri, progress, preLaunchHook: prep.PrepareAsync);
             }
             finally
@@ -176,6 +179,19 @@ public partial class App : Application
         });
         launcher.Closed += (_, _) => Dispatcher.InvokeAsync(ExitIfIdle);
         launcher.Show();
+    }
+
+    /// <summary>Uma busca da allowlist por vez e no máximo uma por hora neste processo (rede ruim não repete a cada launch).</summary>
+    private Task RefreshAllowlistOnce(IsolatedEnvironment env)
+    {
+        if (_allowlistRefresh is null
+            || (_allowlistRefresh.IsCompleted && DateTimeOffset.UtcNow - _allowlistRefreshStartedUtc > TimeSpan.FromHours(1)))
+        {
+            _allowlistRefreshStartedUtc = DateTimeOffset.UtcNow;
+            _allowlistRefresh = new LiveFlagAllowlist(env).RefreshAsync();
+        }
+
+        return _allowlistRefresh;
     }
 
     /// <summary>

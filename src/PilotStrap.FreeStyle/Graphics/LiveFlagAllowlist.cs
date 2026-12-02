@@ -32,6 +32,7 @@ public sealed partial class LiveFlagAllowlist
     public static readonly TimeSpan RefreshInterval = TimeSpan.FromHours(24);
     public const int MaxFlags = 1000;
 
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private readonly string _cachePath;
 
     public LiveFlagAllowlist(IsolatedEnvironment env)
@@ -149,7 +150,7 @@ public sealed partial class LiveFlagAllowlist
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_cachePath)!);
         var tmp = _cachePath + ".part";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(cache, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(tmp, JsonSerializer.Serialize(cache, JsonOptions));
         File.Move(tmp, _cachePath, overwrite: true);
     }
 

@@ -25,10 +25,31 @@ public partial class App : Application
         var env = new IsolatedEnvironment(policy.IsolatedFolderName);
         var config = ClientAppSettingsManager.LoadConfig(env);
 
-        // Sanitização obrigatória na inicialização antes de qualquer ação.
-        var report = policy.SanitizeAndPersist(env, config);
+        var cliOnly = LaunchArguments.HasFlag(e.Args, "--audit") || LaunchArguments.HasFlag(e.Args, "--sanitize-only");
 
-        if (LaunchArguments.HasFlag(e.Args, "--audit") || LaunchArguments.HasFlag(e.Args, "--sanitize-only"))
+        // Sanitização obrigatória na inicialização antes de qualquer ação. Se não der para gravar (arquivo travado,
+        // sem permissão ou antivírus bloqueando), avisa e sai sem abrir nada — em vez de fechar sem explicação.
+        SanitizationReport report;
+        try
+        {
+            report = policy.SanitizeAndPersist(env, config);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            if (!cliOnly)
+            {
+                MessageBox.Show(
+                    "O PilotStrap Leagues não conseguiu gravar as configurações da liga em " + env.RootDirectory + ".\n\n" +
+                    "Feche o Roblox e tente de novo. Se usar antivírus (ex.: Kaspersky), libere o PilotStrap-Leagues.exe.\n\n" +
+                    "Nada foi aberto: sem as travas gravadas o Roblox não é iniciado.",
+                    "PilotStrap Leagues", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+
+            Shutdown(1);
+            return;
+        }
+
+        if (cliOnly)
         {
             Shutdown(0);
             return;

@@ -63,8 +63,7 @@ public sealed class SettingsNavigation
         }
 
         button.IsChecked = true;
-        _apply(button);
-        Remember(button);
+        _apply(button); // a janela chama Remember no fim da troca de página
         e.Handled = true;
     }
 
