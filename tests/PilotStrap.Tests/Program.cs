@@ -727,6 +727,86 @@ try
         });
         Assert(last?.Name == "Recente", "Reentrar usa o jogo mais recente que tem servidor válido.");
         Assert(PilotStrap.FreeStyle.Play.RejoinPlanner.PickLastServer(Array.Empty<RecentGame>()) is null, "Sem histórico, sem botão.");
+
+        // Cards: o botão Reentrar só aparece quando a edição pede (FreeStyle) e o jogo tem servidor válido.
+        var withServer = new RecentGame { PlaceId = "3", Name = "Recente", LastJobId = job };
+        Assert(new PilotStrap.Core.UI.RecentGameCard(withServer, _ => { }, _ => { }).CanRejoin, "Card do FreeStyle com JobId mostra Reentrar.");
+        Assert(!new PilotStrap.Core.UI.RecentGameCard(withServer, _ => { }).CanRejoin, "Sem ação de reentrar (Leagues), o botão não aparece.");
+        Assert(!new PilotStrap.Core.UI.RecentGameCard(new RecentGame { PlaceId = "3", LastJobId = "lixo" }, _ => { }, _ => { }).CanRejoin, "JobId inválido não mostra Reentrar.");
+    }
+
+    // 27. Download do Roblox resistente a rede ruim (servidor falso: espelho fora do ar, erro 500, MD5 corrompido, download travado)
+    {
+        const string mA = "https://espelho-a.test/", mB = "https://espelho-b.test/";
+        const string hash = "version-0123456789abcdef";
+
+        byte[] MakeZip(string entryName, string content)
+        {
+            using var ms = new MemoryStream();
+            using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                using var w = new StreamWriter(zip.CreateEntry(entryName).Open());
+                w.Write(content);
+            }
+
+            return ms.ToArray();
+        }
+
+        var appZip = MakeZip("RobloxPlayerBeta.exe", "exe-falso");
+        var fontsZip = MakeZip("arial.ttf", "fonte");
+        var skyZip = MakeZip("sky512_bk.tex", "ceu");
+        string Md5Of(byte[] b) => Convert.ToHexString(MD5.HashData(b));
+        var manifest = $"v0\nRobloxApp.zip\n{Md5Of(appZip)}\n{appZip.Length}\n1\ncontent-fonts.zip\n{Md5Of(fontsZip)}\n{fontsZip.Length}\n1\ncontent-sky.zip\n{Md5Of(skyZip)}\n{skyZip.Length}\n1\n";
+
+        int appHits = 0, fontHits = 0, skyHits = 0;
+        var fake = new FakeHttpHandler(req =>
+        {
+            var url = req.RequestUri!.ToString();
+            if (url.StartsWith("https://clientsettingscdn.", StringComparison.Ordinal))
+            {
+                return FakeHttpHandler.Status(500);
+            }
+
+            if (url.StartsWith("https://clientsettings.", StringComparison.Ordinal))
+            {
+                return FakeHttpHandler.Text($"{{\"clientVersionUpload\":\"{hash}\"}}");
+            }
+
+            if (url.StartsWith(mA, StringComparison.Ordinal))
+            {
+                return FakeHttpHandler.Status(503); // espelho A fora do ar
+            }
+
+            var name = url[mB.Length..];
+            return name switch
+            {
+                "versionStudio" => FakeHttpHandler.Text("version-studio"),
+                $"{hash}-rbxPkgManifest.txt" => FakeHttpHandler.Text(manifest),
+                $"{hash}-RobloxApp.zip" => Interlocked.Increment(ref appHits) == 1 ? FakeHttpHandler.Status(500) : FakeHttpHandler.Bytes(appZip),
+                $"{hash}-content-fonts.zip" => Interlocked.Increment(ref fontHits) == 1 ? FakeHttpHandler.Bytes(new byte[] { 1, 2, 3 }) : FakeHttpHandler.Bytes(fontsZip),
+                $"{hash}-content-sky.zip" => Interlocked.Increment(ref skyHits) == 1 ? FakeHttpHandler.Stalled() : FakeHttpHandler.Bytes(skyZip),
+                _ => FakeHttpHandler.Status(404)
+            };
+        });
+
+        var dlEnv = new IsolatedEnvironment("PilotStrapDownloadTest", tempBase);
+        using var client = new RobloxDeploymentClient(fake, new[] { mA, mB }, TimeSpan.FromMilliseconds(5), TimeSpan.FromMilliseconds(300));
+        var gotHash = client.GetLatestVersionHashAsync().GetAwaiter().GetResult();
+        Assert(gotHash == hash, "Versão: endpoint com CDN fora do ar cai no endpoint normal.");
+
+        var exe = client.EnsureVersionInstalledAsync(dlEnv, hash).GetAwaiter().GetResult();
+        Assert(client.PreferredMirror == mB, "Escolhe o espelho que respondeu (A estava fora do ar).");
+        Assert(File.Exists(exe) && RobloxDeploymentClient.IsVersionComplete(dlEnv, hash), "Instala mesmo com erro 500, pacote corrompido e download travado.");
+        Assert(appHits == 2 && fontHits == 2 && skyHits == 2, $"Cada falha é tentada de novo (app {appHits}, fontes {fontHits}, céu {skyHits}).");
+        Assert(File.Exists(Path.Combine(dlEnv.GetVersionDirectory(hash), "content", "fonts", "arial.ttf")), "Pacote de fontes extraído na pasta certa.");
+        Assert(!Directory.EnumerateFiles(dlEnv.DownloadsDirectory).Any(), "Zips apagados depois da instalação (nada de ~230 MB guardados).");
+
+        var deadClient = new RobloxDeploymentClient(new FakeHttpHandler(_ => FakeHttpHandler.Status(503)), new[] { mA }, TimeSpan.FromMilliseconds(1));
+        bool failedCleanly = false;
+        try { deadClient.EnsureVersionInstalledAsync(new IsolatedEnvironment("PilotStrapDownloadDead", tempBase), hash).GetAwaiter().GetResult(); }
+        catch (IOException) { failedCleanly = true; }
+        deadClient.Dispose();
+        Assert(failedCleanly, "Sem nenhum espelho no ar, o erro é claro (IOException) em vez de travar.");
     }
 
     // 17. Metadados de versão dos executáveis (estúdio dead pilot e versão de cada edição)
@@ -750,5 +830,53 @@ finally
     if (Directory.Exists(tempBase))
     {
         Directory.Delete(tempBase, recursive: true);
+    }
+}
+
+/// <summary>Servidor HTTP falso para os testes de download (sem rede de verdade).</summary>
+sealed class FakeHttpHandler : HttpMessageHandler
+{
+    private readonly Func<HttpRequestMessage, HttpResponseMessage> _respond;
+
+    public FakeHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) => _respond = respond;
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        Task.FromResult(_respond(request));
+
+    public static HttpResponseMessage Status(int code) => new((System.Net.HttpStatusCode)code);
+
+    public static HttpResponseMessage Text(string text) => new(System.Net.HttpStatusCode.OK) { Content = new StringContent(text) };
+
+    public static HttpResponseMessage Bytes(byte[] bytes) => new(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
+
+    /// <summary>Resposta que manda alguns bytes e depois trava para sempre.</summary>
+    public static HttpResponseMessage Stalled() => new(System.Net.HttpStatusCode.OK) { Content = new StreamContent(new StallingStream()) };
+
+    private sealed class StallingStream : Stream
+    {
+        private bool _sentFirst;
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => 0; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (!_sentFirst)
+            {
+                _sentFirst = true;
+                buffer.Span[0] = 0x50;
+                return 1;
+            }
+
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }
     }
 }

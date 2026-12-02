@@ -9,6 +9,7 @@ using PilotStrap.FreeStyle.Overlay;
 using PilotStrap.FreeStyle.Performance;
 using PilotStrap.FreeStyle.Policy;
 using PilotStrap.FreeStyle.ReShade;
+using PilotStrap.FreeStyle.Updates;
 
 namespace PilotStrap.FreeStyle;
 
@@ -130,6 +131,10 @@ public partial class App : Application
             OpenSettings = OpenSettings,
             Monitor = monitor,
             AutoLaunch = robloxUri is not null || LaunchArguments.HasFlag(e.Args, "--play"),
+            CheckForUpdateAsync = async () =>
+                await new FreeStyleUpdateChecker(env).CheckAsync() is { } update
+                    ? ($"Atualizar para v{update.Version}", update.ReleaseUrl)
+                    : null,
             AutoLaunchUri = robloxUri
         });
         launcher.Closed += (_, _) => Dispatcher.InvokeAsync(ExitIfIdle);

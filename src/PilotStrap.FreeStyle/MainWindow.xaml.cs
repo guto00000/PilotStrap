@@ -342,7 +342,7 @@ public partial class MainWindow : Window
 
     private void RefreshRecentGames()
     {
-        var cards = _monitor.History.Items.Select(g => new RecentGameCard(g, PlayRecentGame)).ToList();
+        var cards = _monitor.History.Items.Select(g => new RecentGameCard(g, PlayRecentGame, RejoinGame)).ToList();
         RecentGamesList.ItemsSource = cards;
         RecentGamesEmptyText.Visibility = cards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
@@ -357,15 +357,23 @@ public partial class MainWindow : Window
 
     private RecentGame? _rejoinTarget;
 
-    private async void OnRejoinLastServer(object sender, RoutedEventArgs e)
+    private void OnRejoinLastServer(object sender, RoutedEventArgs e)
     {
-        var uri = _rejoinTarget is null ? null : RejoinPlanner.BuildRejoinUri(_rejoinTarget.PlaceId, _rejoinTarget.LastJobId);
+        if (_rejoinTarget is not null)
+        {
+            RejoinGame(_rejoinTarget);
+        }
+    }
+
+    private async void RejoinGame(RecentGame game)
+    {
+        var uri = RejoinPlanner.BuildRejoinUri(game.PlaceId, game.LastJobId);
         if (uri is null)
         {
             return;
         }
 
-        StatusText.Text = $"Voltando ao servidor de {_rejoinTarget!.Name}...";
+        StatusText.Text = $"Voltando ao servidor de {game.Name}...";
         await LaunchAsync(uri);
     }
 

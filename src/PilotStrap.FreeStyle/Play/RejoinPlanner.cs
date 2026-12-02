@@ -10,15 +10,8 @@ namespace PilotStrap.FreeStyle.Play;
 public static class RejoinPlanner
 {
     /// <summary>Deep link do cliente do Roblox para um servidor específico, ou null se os dados não forem válidos.</summary>
-    public static string? BuildRejoinUri(string? placeId, string? jobId)
-    {
-        if (!long.TryParse(placeId, out var place) || place <= 0 || !Guid.TryParse(jobId, out var job))
-        {
-            return null;
-        }
-
-        return $"roblox://experiences/start?placeId={place}&gameInstanceId={job:D}";
-    }
+    public static string? BuildRejoinUri(string? placeId, string? jobId) =>
+        PilotStrap.Core.UI.RecentGameCard.BuildRejoinUri(placeId, jobId);
 
     /// <summary>O jogo mais recente do histórico que tem um servidor válido para voltar.</summary>
     public static RecentGame? PickLastServer(IEnumerable<RecentGame> history) =>

@@ -28,6 +28,9 @@ public sealed class LauncherOptions
 
     /// <summary>Launch automático ao abrir (ex.: link "Jogar" do site / protocolo roblox-player:).</summary>
     public bool AutoLaunch { get; init; }
+
+    /// <summary>Opcional: procura versão nova do app. Devolve (texto do aviso, link da release) ou null.</summary>
+    public Func<Task<(string Text, string Url)?>>? CheckForUpdateAsync { get; init; }
     public string? AutoLaunchUri { get; init; }
 }
 
@@ -83,11 +86,34 @@ public partial class LauncherWindow : Window
         Closed += (_, _) => options.Monitor.SessionUpdated -= OnSessionUpdated;
         Loaded += async (_, _) =>
         {
+            _ = ShowUpdateNoticeAsync();
             if (options.AutoLaunch)
             {
                 await LaunchAsync(options.AutoLaunchUri);
             }
         };
+    }
+
+    private async Task ShowUpdateNoticeAsync()
+    {
+        if (_options.CheckForUpdateAsync is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (await _options.CheckForUpdateAsync() is { } notice)
+            {
+                UpdateLinkText.Text = notice.Text;
+                UpdateLink.ToolTip = notice.Url;
+                UpdateLink.Click += (_, _) => RecentGameCard.OpenUrl(notice.Url);
+                UpdateLink.Visibility = Visibility.Visible;
+            }
+        }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or IOException or TaskCanceledException or InvalidOperationException)
+        {
+        }
     }
 
     private void OpenSettingsAndClose(string? page)

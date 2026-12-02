@@ -28,12 +28,21 @@ public sealed class RelayCommand : ICommand
 /// <summary>Item visual do "Continuar jogando" (usado pelo PilotRecentGameCardTemplate).</summary>
 public sealed class RecentGameCard
 {
-    public RecentGameCard(RecentGame game, Action<RecentGame> play)
+    /// <param name="rejoin">Opcional: mostra o botão "Reentrar no último servidor" quando o jogo tem JobId válido.</param>
+    public RecentGameCard(RecentGame game, Action<RecentGame> play, Action<RecentGame>? rejoin = null)
     {
         Game = game;
         Thumbnail = TryLoadImage(game.ThumbnailUrl) ?? TryLoadImage(game.IconUrl);
         PlayCommand = new RelayCommand(() => play(game));
         OpenPageCommand = new RelayCommand(() => OpenUrl(GamePageUrl(game.PlaceId)));
+        CanRejoin = rejoin is not null && BuildRejoinUri(game.PlaceId, game.LastJobId) is not null;
+        RejoinCommand = new RelayCommand(() =>
+        {
+            if (CanRejoin)
+            {
+                rejoin!(game);
+            }
+        });
     }
 
     public RecentGame Game { get; }
@@ -43,6 +52,23 @@ public sealed class RecentGameCard
     public ImageSource? Thumbnail { get; }
     public ICommand PlayCommand { get; }
     public ICommand OpenPageCommand { get; }
+    public ICommand RejoinCommand { get; }
+    public bool CanRejoin { get; }
+    public System.Windows.Visibility RejoinVisibility => CanRejoin ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+
+    /// <summary>
+    /// Deep link para voltar a um servidor específico. Só aceita PlaceId numérico positivo e JobId no formato GUID,
+    /// então nada estranho vai parar na linha de comando do Roblox. Null se os dados não forem válidos.
+    /// </summary>
+    public static string? BuildRejoinUri(string? placeId, string? jobId)
+    {
+        if (!long.TryParse(placeId, out var place) || place <= 0 || !Guid.TryParse(jobId, out var job))
+        {
+            return null;
+        }
+
+        return $"roblox://experiences/start?placeId={place}&gameInstanceId={job:D}";
+    }
 
     /// <summary>Deep link que o cliente do Roblox aceita como argumento para abrir um place.</summary>
     public static string BuildLaunchUri(string placeId) => $"roblox://experiences/start?placeId={placeId}";

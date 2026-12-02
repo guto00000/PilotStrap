@@ -6,22 +6,87 @@ using PilotStrap.Core.Configuration;
 
 namespace PilotStrap.Core.Deployment;
 
+/// <summary>
+/// Baixa e instala o cliente oficial do Roblox (pacotes do CDN da própria Roblox, conferidos por MD5).
+/// Resistente a rede ruim: consulta a versão no endpoint com CDN e cai no normal; escolhe o espelho do CDN que
+/// responder primeiro; tenta cada pacote de novo (com espera crescente e trocando de espelho) e corta downloads
+/// travados em vez de ficar esperando para sempre.
+/// </summary>
 public sealed class RobloxDeploymentClient : IDisposable
 {
-    private const string VersionEndpoint = "https://clientsettings.roblox.com/v2/client-version/WindowsPlayer";
-    private const string CdnBase = "https://setup.rbxcdn.com/";
-    public const string CompletionMarkerFileName = ".pilotstrap-complete";
+    public static readonly IReadOnlyList<string> VersionEndpoints = new[]
+    {
+        "https://clientsettingscdn.roblox.com/v2/client-version/WindowsPlayer",
+        "https://clientsettings.roblox.com/v2/client-version/WindowsPlayer"
+    };
 
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromMinutes(3) };
+    /// <summary>Espelhos oficiais do CDN de instalação do Roblox (o primeiro é o padrão).</summary>
+    public static readonly IReadOnlyList<string> DefaultCdnMirrors = new[]
+    {
+        "https://setup.rbxcdn.com/",
+        "https://setup-aws.rbxcdn.com/",
+        "https://setup-ak.rbxcdn.com/",
+        "https://s3.amazonaws.com/setup.roblox.com/"
+    };
+
+    public const string CompletionMarkerFileName = ".pilotstrap-complete";
+    public const int MaxPackageAttempts = 4;
+
+    private readonly HttpClient _http;
+    private readonly IReadOnlyList<string> _mirrors;
+    private readonly TimeSpan _retryDelay;
+    private readonly TimeSpan _stallTimeout;
+    private readonly TimeSpan _probeTimeout;
+    private string? _preferredMirror;
+
+    public RobloxDeploymentClient()
+        : this(new HttpClientHandler(), null)
+    {
+    }
+
+    /// <param name="handler">Handler HTTP (os testes passam um servidor falso).</param>
+    /// <param name="mirrors">Espelhos do CDN; null = <see cref="DefaultCdnMirrors"/>.</param>
+    /// <param name="retryDelay">Espera base entre tentativas (dobra a cada falha).</param>
+    /// <param name="stallTimeout">Sem receber nenhum byte por esse tempo, o download é cortado e tentado de novo.</param>
+    public RobloxDeploymentClient(HttpMessageHandler handler, IReadOnlyList<string>? mirrors, TimeSpan? retryDelay = null, TimeSpan? stallTimeout = null)
+    {
+        _http = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(3) };
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("PilotStrap/1.0");
+        _mirrors = mirrors is { Count: > 0 } ? mirrors : DefaultCdnMirrors;
+        _retryDelay = retryDelay ?? TimeSpan.FromSeconds(1);
+        _stallTimeout = stallTimeout ?? TimeSpan.FromSeconds(30);
+        _probeTimeout = TimeSpan.FromSeconds(5);
+    }
+
+    /// <summary>Espelho em uso (depois da primeira consulta).</summary>
+    public string? PreferredMirror => _preferredMirror;
 
     public async Task<string> GetLatestVersionHashAsync(CancellationToken ct = default)
     {
-        using var response = await _http.GetAsync(VersionEndpoint, ct);
-        response.EnsureSuccessStatusCode();
-        var json = await response.Content.ReadAsStringAsync(ct);
-        using var doc = JsonDocument.Parse(json);
-        return doc.RootElement.GetProperty("clientVersionUpload").GetString()
-               ?? throw new InvalidOperationException("Resposta inválida da API de versão do Roblox.");
+        Exception? last = null;
+        foreach (var endpoint in VersionEndpoints)
+        {
+            try
+            {
+                using var response = await _http.GetAsync(endpoint, ct);
+                response.EnsureSuccessStatusCode();
+                var json = await response.Content.ReadAsStringAsync(ct);
+                using var doc = JsonDocument.Parse(json);
+                var hash = doc.RootElement.GetProperty("clientVersionUpload").GetString();
+                if (!string.IsNullOrWhiteSpace(hash) && hash.StartsWith("version-", StringComparison.Ordinal))
+                {
+                    return hash;
+                }
+
+                last = new InvalidOperationException("Resposta inválida da API de versão do Roblox.");
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested && IsTransient(ex))
+            {
+                last = ex;
+            }
+        }
+
+        throw new InvalidOperationException("Não foi possível consultar a versão do Roblox (sem conexão com a Roblox?).", last);
     }
 
     public static bool IsVersionComplete(IsolatedEnvironment env, string versionHash)
@@ -49,13 +114,17 @@ public sealed class RobloxDeploymentClient : IDisposable
         }
 
         Directory.CreateDirectory(versionDir);
+        Directory.CreateDirectory(env.DownloadsDirectory);
         progress?.Report(("Consultando manifesto de pacotes do Roblox...", 0.05));
 
-        var manifestUrl = $"{CdnBase}{versionHash}-rbxPkgManifest.txt";
-        var manifestText = await _http.GetStringAsync(manifestUrl, ct);
+        var manifestText = await GetStringWithFallbackAsync($"{versionHash}-rbxPkgManifest.txt", ct);
         var entries = PackageManifest.Parse(manifestText)
             .Where(e => PackageDirectoryMap.ResolveRelativeDirectory(e.FileName) is not null)
             .ToList();
+        if (entries.Count == 0)
+        {
+            throw new InvalidDataException("Manifesto de pacotes do Roblox vazio ou inválido.");
+        }
 
         int completed = 0;
         using var downloadGate = new SemaphoreSlim(6);
@@ -67,21 +136,7 @@ public sealed class RobloxDeploymentClient : IDisposable
             try
             {
                 var cacheZip = Path.Combine(env.DownloadsDirectory, $"{versionHash}-{entry.FileName}");
-                if (!File.Exists(cacheZip))
-                {
-                    await DownloadPackageAsync(versionHash, entry.FileName, cacheZip, ct);
-                }
-
-                try
-                {
-                    await VerifyMd5Async(cacheZip, entry.Md5Hash, ct);
-                }
-                catch (InvalidDataException)
-                {
-                    File.Delete(cacheZip);
-                    await DownloadPackageAsync(versionHash, entry.FileName, cacheZip, ct);
-                    await VerifyMd5Async(cacheZip, entry.Md5Hash, ct);
-                }
+                await EnsurePackageAsync(versionHash, entry, cacheZip, ct);
 
                 var relDir = PackageDirectoryMap.ResolveRelativeDirectory(entry.FileName) ?? string.Empty;
                 var targetDir = string.IsNullOrEmpty(relDir) ? versionDir : Path.Combine(versionDir, relDir);
@@ -117,22 +172,148 @@ public sealed class RobloxDeploymentClient : IDisposable
             """;
         await File.WriteAllTextAsync(Path.Combine(versionDir, "AppSettings.xml"), appSettingsXml, ct);
         await File.WriteAllTextAsync(markerPath, $"{versionHash}|{DateTimeOffset.UtcNow:O}", ct);
+
+        // Versão instalada e marcada: os zips já não servem para nada (eram ~230 MB guardados à toa).
         CleanupStaleVersions(env, versionHash);
+        DeleteDownloadedPackages(env, versionHash);
 
         progress?.Report(("Cliente Roblox verificado e pronto (100%).", 1.0));
         return exePath;
     }
 
-    private async Task DownloadPackageAsync(string versionHash, string fileName, string destinationZip, CancellationToken ct)
+    /// <summary>Garante o pacote no cache, íntegro (MD5). Tenta até <see cref="MaxPackageAttempts"/> vezes, trocando de espelho.</summary>
+    private async Task EnsurePackageAsync(string versionHash, PackageEntry entry, string cacheZip, CancellationToken ct)
     {
-        var pkgUrl = $"{CdnBase}{versionHash}-{fileName}";
+        if (File.Exists(cacheZip))
+        {
+            if (await Md5MatchesAsync(cacheZip, entry.Md5Hash, ct))
+            {
+                return;
+            }
+
+            File.Delete(cacheZip);
+        }
+
+        var primary = await ResolveMirrorAsync(ct);
+        var order = new[] { primary }.Concat(_mirrors.Where(m => m != primary)).ToList();
+        Exception? last = null;
+
+        for (int attempt = 0; attempt < MaxPackageAttempts; attempt++)
+        {
+            if (attempt > 0)
+            {
+                await Task.Delay(_retryDelay * Math.Pow(2, attempt - 1), ct);
+            }
+
+            var mirror = order[attempt % order.Count];
+            try
+            {
+                await DownloadAsync($"{mirror}{versionHash}-{entry.FileName}", cacheZip, ct);
+                if (await Md5MatchesAsync(cacheZip, entry.Md5Hash, ct))
+                {
+                    return;
+                }
+
+                last = new InvalidDataException($"Falha de integridade MD5 no pacote {entry.FileName}.");
+                File.Delete(cacheZip);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested && IsTransient(ex))
+            {
+                last = ex;
+            }
+        }
+
+        throw new IOException($"Não foi possível baixar {entry.FileName} depois de {MaxPackageAttempts} tentativas.", last);
+    }
+
+    /// <summary>Escolhe o espelho que responder primeiro (uma vez por instância). Sem resposta de nenhum, usa o padrão.</summary>
+    private async Task<string> ResolveMirrorAsync(CancellationToken ct)
+    {
+        if (_preferredMirror is not null)
+        {
+            return _preferredMirror;
+        }
+
+        if (_mirrors.Count == 1)
+        {
+            return _preferredMirror = _mirrors[0];
+        }
+
+        using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        probeCts.CancelAfter(_probeTimeout);
+        var probes = _mirrors.Select(async mirror =>
+        {
+            using var response = await _http.GetAsync($"{mirror}versionStudio", HttpCompletionOption.ResponseHeadersRead, probeCts.Token);
+            response.EnsureSuccessStatusCode();
+            return mirror;
+        }).ToList();
+
+        while (probes.Count > 0)
+        {
+            var finished = await Task.WhenAny(probes);
+            probes.Remove(finished);
+            if (finished.IsCompletedSuccessfully)
+            {
+                probeCts.Cancel();
+                return _preferredMirror = finished.Result;
+            }
+        }
+
+        ct.ThrowIfCancellationRequested();
+        return _preferredMirror = _mirrors[0];
+    }
+
+    private async Task<string> GetStringWithFallbackAsync(string relativePath, CancellationToken ct)
+    {
+        var primary = await ResolveMirrorAsync(ct);
+        Exception? last = null;
+        foreach (var mirror in new[] { primary }.Concat(_mirrors.Where(m => m != primary)))
+        {
+            try
+            {
+                return await _http.GetStringAsync($"{mirror}{relativePath}", ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested && IsTransient(ex))
+            {
+                last = ex;
+            }
+        }
+
+        throw new IOException($"Não foi possível baixar {relativePath} de nenhum espelho do Roblox.", last);
+    }
+
+    private async Task DownloadAsync(string url, string destinationZip, CancellationToken ct)
+    {
         var partPath = destinationZip + ".part";
         try
         {
-            await using (var stream = await _http.GetStreamAsync(pkgUrl, ct))
-            await using (var file = File.Create(partPath))
+            using (var response = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct))
             {
-                await stream.CopyToAsync(file, ct);
+                response.EnsureSuccessStatusCode();
+                await using var stream = await response.Content.ReadAsStreamAsync(ct);
+                await using var file = File.Create(partPath);
+                var buffer = new byte[81920];
+                using var stall = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                while (true)
+                {
+                    stall.CancelAfter(_stallTimeout);
+                    int read;
+                    try
+                    {
+                        read = await stream.ReadAsync(buffer, stall.Token);
+                    }
+                    catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                    {
+                        throw new TimeoutException($"Download travado por mais de {_stallTimeout.TotalSeconds:0}s: {url}");
+                    }
+
+                    if (read == 0)
+                    {
+                        break;
+                    }
+
+                    await file.WriteAsync(buffer.AsMemory(0, read), ct);
+                }
             }
 
             // Só vira ".zip" depois do download completo: uma queda de rede nunca deixa
@@ -147,6 +328,10 @@ public sealed class RobloxDeploymentClient : IDisposable
             }
         }
     }
+
+    private static bool IsTransient(Exception ex) =>
+        ex is HttpRequestException or TaskCanceledException or TimeoutException or IOException or JsonException
+            or KeyNotFoundException or InvalidOperationException;
 
     /// <summary>
     /// Remove pacotes em cache e pastas de versões antigas do Roblox (mantém só a versão atual).
@@ -178,6 +363,20 @@ public sealed class RobloxDeploymentClient : IDisposable
         }
     }
 
+    /// <summary>Apaga os zips da versão já instalada (só depois do marcador de conclusão).</summary>
+    public static void DeleteDownloadedPackages(IsolatedEnvironment env, string versionHash)
+    {
+        if (!Directory.Exists(env.DownloadsDirectory))
+        {
+            return;
+        }
+
+        foreach (var file in Directory.GetFiles(env.DownloadsDirectory, versionHash + "-*"))
+        {
+            TryDelete(() => File.Delete(file));
+        }
+    }
+
     private static void TryDelete(Action delete)
     {
         try
@@ -192,20 +391,16 @@ public sealed class RobloxDeploymentClient : IDisposable
         }
     }
 
-    private static async Task VerifyMd5Async(string filePath, string expectedMd5, CancellationToken ct)
+    private static async Task<bool> Md5MatchesAsync(string filePath, string expectedMd5, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(expectedMd5))
         {
-            return;
+            return true;
         }
 
         await using var stream = File.OpenRead(filePath);
         var hash = await MD5.HashDataAsync(stream, ct);
-        var actual = Convert.ToHexString(hash);
-        if (!string.Equals(actual, expectedMd5, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidDataException($"Falha de integridade MD5 no pacote {Path.GetFileName(filePath)}.");
-        }
+        return string.Equals(Convert.ToHexString(hash), expectedMd5, StringComparison.OrdinalIgnoreCase);
     }
 
     public void Dispose() => _http.Dispose();
