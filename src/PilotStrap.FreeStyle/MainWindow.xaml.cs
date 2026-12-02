@@ -503,28 +503,37 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Salva e aplica. Com arquivo travado (antivírus, Roblox aberto) mostra o aviso e devolve false, sem fechar o app.</summary>
-    private bool SaveAndApply() => TrySave(() =>
+    private bool SaveAndApply(bool announce = true) => TrySave(() =>
     {
         _config.EnableDiscordRichPresence = DiscordRpcCheck.IsChecked == true;
         _config.SyncGlobalBasicSettingsFps = SyncGbsCheck.IsChecked == true;
         ClientAppSettingsManager.SaveConfig(_env, _config);
         _policy.SanitizeAndPersist(_env, _config);
         RefreshUiState();
-    });
+    }, announce);
 
-    private bool TrySave(Action save)
+    /// <param name="announce">Mostra o aviso "Salvo" (falso em gravações que o jogador não pediu: desfazer, launch).</param>
+    private bool TrySave(Action save, bool announce = true)
     {
         try
         {
             save();
+            if (announce)
+            {
+                PilotToast.Show(RootGrid, SavedToastText);
+            }
+
             return true;
         }
         catch (Exception ex) when (SaveErrors.IsFileProblem(ex))
         {
             StatusText.Text = SaveErrors.Describe(ex);
+            PilotToast.Show(RootGrid, "Não deu para salvar — veja o aviso na barra de baixo", isError: true);
             return false;
         }
     }
+
+    public const string SavedToastText = "Salvo — vale na próxima vez que o Roblox abrir";
 
     private void SelectVisual(FreeStyleVisualPreset preset)
     {
@@ -535,7 +544,7 @@ public partial class MainWindow : Window
         {
             // não salvou: volta ao que está no disco, senão o próximo save gravaria um visual que o jogador não viu aplicado
             (_visual.Preset, _config.SelectedPreset) = (oldPreset, oldCorePreset);
-            TrySave(() => FreeStyleVisualProfiles.Save(_env, _visual));
+            TrySave(() => FreeStyleVisualProfiles.Save(_env, _visual), announce: false);
             return;
         }
 
@@ -703,7 +712,7 @@ public partial class MainWindow : Window
         if (!TrySave(() => FpsPlanner.Save(_env, _fps)) || !SaveAndApply())
         {
             (_fps.Mode, _fps.FixedFps, _config.TargetFps) = (oldMode, oldFixed, oldTarget);
-            TrySave(() => FpsPlanner.Save(_env, _fps));
+            TrySave(() => FpsPlanner.Save(_env, _fps), announce: false);
             PopulateFpsChoices(); // a lista volta para o limite salvo
             return;
         }
@@ -780,7 +789,7 @@ public partial class MainWindow : Window
         SetBusyState(true);
         try
         {
-            SaveAndApply();
+            SaveAndApply(announce: false);
             await RobloxBootstrapperRunner.LaunchAsync(
                 _env, _policy, _config, launchUri, CreateProgress(), preLaunchHook: _prep.PrepareAsync);
             await _monitor.RefreshNowAsync();

@@ -959,6 +959,33 @@ try
         Assert(PilotStrap.Core.UI.SettingsNavigation.LoadLastPage(navState, navKeys) is null, "Arquivo corrompido não quebra a janela.");
     }
 
+    // 32. Aviso "Salvo": um por janela (gravações seguidas só trocam o texto), não pega clique
+    {
+        Exception? toastError = null;
+        var toastThread = new Thread(() =>
+        {
+            try
+            {
+                var host = new System.Windows.Controls.Grid();
+                host.RowDefinitions.Add(new System.Windows.Controls.RowDefinition());
+                host.RowDefinitions.Add(new System.Windows.Controls.RowDefinition());
+                PilotStrap.Core.UI.PilotToast.Show(host, "primeiro");
+                PilotStrap.Core.UI.PilotToast.Show(host, "segundo");
+                PilotStrap.Core.UI.PilotToast.Show(host, "erro", isError: true);
+                Assert(host.Children.Count == 1, $"Um só aviso por janela (obtido {host.Children.Count}).");
+                Assert(PilotStrap.Core.UI.PilotToast.LastMessage(host) == "erro", "Aviso mostra a última mensagem.");
+                var toast = (System.Windows.FrameworkElement)host.Children[0];
+                Assert(!toast.IsHitTestVisible && System.Windows.Controls.Grid.GetRowSpan(toast) == 2, "Aviso cobre a janela sem bloquear cliques.");
+                Assert(PilotStrap.FreeStyle.MainWindow.SavedToastText.Length <= 60, "Texto do aviso curto (cabe sem reticências).");
+            }
+            catch (Exception ex) { toastError = ex; }
+        });
+        toastThread.SetApartmentState(ApartmentState.STA);
+        toastThread.Start();
+        toastThread.Join();
+        if (toastError is not null) { throw toastError; }
+    }
+
     // 17. Metadados de versão dos executáveis (estúdio dead pilot e versão de cada edição)
     foreach (var (asm, expectedVersion, studio) in new[]
              {
