@@ -27,6 +27,12 @@ public sealed class ShaderChoice
     public bool IsSelected { get; set; }
 }
 
+/// <summary>Linha da lista "Suas FastFlags".</summary>
+public sealed record CustomFlagRow(string Name, string Value, string Note)
+{
+    public Visibility NoteVisibility => Note.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+}
+
 public partial class MainWindow : Window
 {
     private readonly IsolatedEnvironment _env;
@@ -96,6 +102,7 @@ public partial class MainWindow : Window
         RefreshRtxUi();
 
         RefreshUiState();
+        RefreshCustomFlags();
         RefreshReShadeUi();
         RefreshRecentGames();
         ShowSession(_monitor.Current);
@@ -139,6 +146,7 @@ public partial class MainWindow : Window
         ShowAllowlistStatus(allowlist.Current());
         var snapshot = await allowlist.RefreshAsync();
         ShowAllowlistStatus(snapshot);
+        RefreshCustomFlags();
         try
         {
             _policy.SanitizeAndPersist(_env, _config); // aplica a lista nova, se mudou
@@ -737,8 +745,14 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (_syncingGraySky)
+        {
+            return;
+        }
+
         _config.UserCustomFlags["FFlagDebugSkyGray"] = GraySkyCheck.IsChecked == true ? "True" : "False";
         SaveAndApply();
+        RefreshCustomFlags();
     }
 
     private async void OnConfigSwitchChanged(object sender, RoutedEventArgs e)
@@ -754,6 +768,225 @@ public partial class MainWindow : Window
             await _monitor.RefreshNowAsync();
             UpdateDiscordPreview(_monitor.Current);
         }
+    }
+
+    // ===================== Suas FastFlags (editor preso à allowlist) =====================
+
+    private bool _syncingGraySky;
+
+    private IReadOnlySet<string> AllowedFlags() => new LiveFlagAllowlist(_env).Current().Flags;
+
+    /// <summary>Redesenha a lista e mantém o atalho "céu cinza" da página Gráficos igual ao que está salvo.</summary>
+    private void RefreshCustomFlags()
+    {
+        var allowed = AllowedFlags();
+        CustomFlagList.ItemsSource = _config.UserCustomFlags
+            .OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(kv => new CustomFlagRow(kv.Key, kv.Value,
+                CustomFlagEditor.CanonicalName(kv.Key, allowed) is null ? "Fora da lista do Roblox: ele ignora esta flag." : string.Empty))
+            .ToList();
+        CustomFlagEmptyText.Visibility = _config.UserCustomFlags.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        _syncingGraySky = true;
+        GraySkyCheck.IsChecked = _config.UserCustomFlags.TryGetValue("FFlagDebugSkyGray", out var sky)
+                                 && string.Equals(sky, "True", StringComparison.OrdinalIgnoreCase);
+        _syncingGraySky = false;
+    }
+
+    /// <summary>Usado pelo QA: preenche nome/valor e clica em Adicionar.</summary>
+    public string? AddCustomFlag(string name, string value)
+    {
+        CustomFlagNameBox.Text = name;
+        CustomFlagValueBox.Text = value;
+        OnAddCustomFlag(this, new RoutedEventArgs());
+        return CustomFlagHintText.Text;
+    }
+
+    private void OnCustomFlagValueChanged(object sender, TextChangedEventArgs e) =>
+        CustomFlagValuePlaceholder.Visibility = CustomFlagValueBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    private void OnCustomFlagNameChanged(object sender, TextChangedEventArgs e)
+    {
+        CustomFlagNamePlaceholder.Visibility = CustomFlagNameBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var allowed = AllowedFlags();
+        var typed = CustomFlagNameBox.Text;
+        var canonical = CustomFlagEditor.CanonicalName(typed, allowed);
+        var suggestions = canonical is null ? CustomFlagEditor.Suggest(typed, allowed) : Array.Empty<string>();
+        CustomFlagSuggestions.ItemsSource = suggestions;
+        CustomFlagSuggestions.Visibility = suggestions.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SetCustomFlagHint(canonical is not null
+            ? $"Tipo: {CustomFlagEditor.KindHint(CustomFlagEditor.KindOf(canonical))}."
+            : typed.Trim().Length > 0 && suggestions.Count == 0
+                ? "Nenhuma flag da lista do Roblox tem esse nome."
+                : "Exemplo: FFlagDebugGraphicsPreferD3D11 = True.", isError: false);
+    }
+
+    private void SetCustomFlagHint(string text, bool isError)
+    {
+        CustomFlagHintText.Text = text;
+        CustomFlagHintText.Foreground = (System.Windows.Media.Brush)FindResource(isError ? "CoralAccentBrush" : "TextMutedBrush");
+    }
+
+    private void PickCustomFlagSuggestion()
+    {
+        if (CustomFlagSuggestions.SelectedItem is string name)
+        {
+            CustomFlagNameBox.Text = name;
+            CustomFlagValueBox.Focus();
+        }
+    }
+
+    private void OnCustomFlagSuggestionClick(object sender, System.Windows.Input.MouseButtonEventArgs e) => PickCustomFlagSuggestion();
+
+    private void OnCustomFlagSuggestionKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter)
+        {
+            PickCustomFlagSuggestion();
+            e.Handled = true;
+        }
+    }
+
+    private void OnCustomFlagNameKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Down && CustomFlagSuggestions.Items.Count > 0)
+        {
+            CustomFlagSuggestions.SelectedIndex = 0;
+            (CustomFlagSuggestions.ItemContainerGenerator.ContainerFromIndex(0) as UIElement)?.Focus();
+            e.Handled = true;
+        }
+        else if (e.Key == System.Windows.Input.Key.Enter)
+        {
+            if (CustomFlagSuggestions.Items.Count > 0)
+            {
+                CustomFlagSuggestions.SelectedIndex = 0;
+                PickCustomFlagSuggestion();
+            }
+            else
+            {
+                CustomFlagValueBox.Focus();
+            }
+
+            e.Handled = true;
+        }
+    }
+
+    private void OnCustomFlagValueKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter)
+        {
+            OnAddCustomFlag(sender, new RoutedEventArgs());
+            e.Handled = true;
+        }
+    }
+
+    private void OnAddCustomFlag(object sender, RoutedEventArgs e)
+    {
+        var error = CustomFlagEditor.Validate(CustomFlagNameBox.Text, CustomFlagValueBox.Text, AllowedFlags(), out var name, out var value);
+        if (error is not null)
+        {
+            SetCustomFlagHint(error, isError: true);
+            return;
+        }
+
+        var had = _config.UserCustomFlags.TryGetValue(name, out var previous);
+        _config.UserCustomFlags.Remove(name); // troca a grafia antiga pela da lista
+        _config.UserCustomFlags[name] = value;
+        if (!SaveAndApply())
+        {
+            _config.UserCustomFlags.Remove(name);
+            if (had)
+            {
+                _config.UserCustomFlags[name] = previous!;
+            }
+
+            return;
+        }
+
+        CustomFlagNameBox.Text = string.Empty;
+        CustomFlagValueBox.Text = string.Empty;
+        SetCustomFlagHint(had ? $"{name} atualizada para {value}." : $"{name} = {value} adicionada.", isError: false);
+        RefreshCustomFlags();
+    }
+
+    private void OnRemoveCustomFlag(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not string name || !_config.UserCustomFlags.TryGetValue(name, out var previous))
+        {
+            return;
+        }
+
+        _config.UserCustomFlags.Remove(name);
+        if (!SaveAndApply())
+        {
+            _config.UserCustomFlags[name] = previous;
+            return;
+        }
+
+        SetCustomFlagHint($"{name} removida.", isError: false);
+        RefreshCustomFlags();
+    }
+
+    private void OnImportCustomFlags(object sender, RoutedEventArgs e)
+    {
+        string text;
+        try
+        {
+            text = Clipboard.ContainsText() ? Clipboard.GetText() : string.Empty;
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            SetCustomFlagHint("Não deu para ler a área de transferência. Tente de novo.", isError: true);
+            return;
+        }
+
+        ImportCustomFlags(text);
+    }
+
+    /// <summary>Importa um JSON de flags (também usado pelo QA). Devolve o texto mostrado ao jogador.</summary>
+    public string ImportCustomFlags(string json)
+    {
+        var result = CustomFlagEditor.Import(json, AllowedFlags());
+        if (result.Accepted.Count == 0)
+        {
+            var reason = result.Ignored.Count == 1 && result.Ignored[0].Name.StartsWith('(')
+                ? result.Ignored[0].Reason
+                : "nenhuma das flags está na lista do Roblox ou com valor certo";
+            SetCustomFlagHint($"Nada importado: {reason}. Copie um JSON {{\"Flag\": valor}} e tente de novo.", isError: true);
+            return CustomFlagHintText.Text;
+        }
+
+        var backup = new Dictionary<string, string>(_config.UserCustomFlags, StringComparer.OrdinalIgnoreCase);
+        foreach (var kv in result.Accepted)
+        {
+            _config.UserCustomFlags.Remove(kv.Key);
+            _config.UserCustomFlags[kv.Key] = kv.Value;
+        }
+
+        if (!SaveAndApply())
+        {
+            _config.UserCustomFlags = backup;
+            return CustomFlagHintText.Text;
+        }
+
+        var ignoredNote = result.Ignored.Count == 0
+            ? string.Empty
+            : $" {result.Ignored.Count} ignorada(s) (fora da lista ou valor errado): {string.Join(", ", result.Ignored.Take(3).Select(i => i.Name))}{(result.Ignored.Count > 3 ? "…" : string.Empty)}.";
+        SetCustomFlagHint($"{result.Accepted.Count} flag(s) importada(s).{ignoredNote}", isError: false);
+        RefreshCustomFlags();
+        return CustomFlagHintText.Text;
+    }
+
+    private void OnExportCustomFlags(object sender, RoutedEventArgs e)
+    {
+        if (_config.UserCustomFlags.Count == 0)
+        {
+            SetCustomFlagHint("Não há flags suas para copiar ainda.", isError: false);
+            return;
+        }
+
+        Clipboard.SetText(CustomFlagEditor.Export(_config.UserCustomFlags));
+        SetCustomFlagHint($"{_config.UserCustomFlags.Count} flag(s) copiadas como JSON.", isError: false);
     }
 
     private void OnCopyJson(object sender, RoutedEventArgs e)

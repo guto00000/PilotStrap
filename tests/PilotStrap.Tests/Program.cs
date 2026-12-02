@@ -1012,6 +1012,40 @@ try
         Assert(PilotStrap.Core.UI.TaskbarProgress.Map(-0.5) == (tbN, 0.0), "Valor negativo é cortado em 0.");
     }
 
+    // 35. Editor de FastFlags do FreeStyle: só nomes da allowlist, valor conferido pelo tipo, importar/exportar
+    {
+        var cfe = PilotStrap.FreeStyle.Graphics.CustomFlagEditor.Import("x", new HashSet<string>()); // JSON inválido
+        Assert(cfe.Accepted.Count == 0 && cfe.Ignored.Single().Reason.Contains("JSON"), "Texto que não é JSON não importa nada.");
+        var cfeAllowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "FFlagDebugSkyGray", "DFIntCSGLevelOfDetailSwitchingDistance", "FStringDebugGraphicsPreference", "DFIntTaskSchedulerTargetFps"
+        };
+        Assert(PilotStrap.FreeStyle.Graphics.CustomFlagEditor.Validate("fflagdebugskygray", "1", cfeAllowed, out var cfeName, out var cfeVal) is null
+               && cfeName == "FFlagDebugSkyGray" && cfeVal == "True", "Nome volta para a grafia da lista e 1 vira True.");
+        Assert(PilotStrap.FreeStyle.Graphics.CustomFlagEditor.Validate("FFlagDebugSkyGray", "talvez", cfeAllowed, out _, out _) is { } cfeE1 && cfeE1.Contains("True ou False"), "Flag liga/desliga recusa outro valor.");
+        Assert(PilotStrap.FreeStyle.Graphics.CustomFlagEditor.Validate("DFIntCSGLevelOfDetailSwitchingDistance", " 250 ", cfeAllowed, out _, out var cfeNum) is null && cfeNum == "250", "Número é aceito e normalizado.");
+        Assert(PilotStrap.FreeStyle.Graphics.CustomFlagEditor.Validate("DFIntCSGLevelOfDetailSwitchingDistance", "2.5", cfeAllowed, out _, out _) is not null, "Número quebrado é recusado em flag Int.");
+        Assert(PilotStrap.FreeStyle.Graphics.CustomFlagEditor.Validate("FFlagNaoExiste", "True", cfeAllowed, out _, out _) is { } cfeE2 && cfeE2.Contains("não está na lista"), "Flag fora da allowlist é recusada.");
+        Assert(PilotStrap.FreeStyle.Graphics.CustomFlagEditor.Validate("DFIntTaskSchedulerTargetFps", "500", cfeAllowed, out _, out _) is { } cfeE3 && cfeE3.Contains("Gráficos"), "O FPS continua só na página Gráficos.");
+        Assert(PilotStrap.FreeStyle.Graphics.CustomFlagEditor.Validate("FStringDebugGraphicsPreference", "a\nb", cfeAllowed, out _, out _) is not null, "Texto com quebra de linha é recusado.");
+
+        var cfeImp = PilotStrap.FreeStyle.Graphics.CustomFlagEditor.Import(
+            "{ \"FFlagDebugSkyGray\": true, \"DFIntCSGLevelOfDetailSwitchingDistance\": 0, // comentário\n \"FFlagForaDaLista\": \"True\", \"FStringDebugGraphicsPreference\": \"D3D11\", \"DFIntTaskSchedulerTargetFps\": 9999, }",
+            cfeAllowed);
+        Assert(cfeImp.Accepted.Count == 3 && cfeImp.Accepted["FFlagDebugSkyGray"] == "True" && cfeImp.Accepted["DFIntCSGLevelOfDetailSwitchingDistance"] == "0",
+            $"Importa bool/número/texto, aceita comentário e vírgula sobrando ({cfeImp.Accepted.Count}).");
+        Assert(cfeImp.Ignored.Select(i => i.Name).SequenceEqual(new[] { "FFlagForaDaLista", "DFIntTaskSchedulerTargetFps" }), "Fora da lista e FPS reservado vão para ignoradas.");
+
+        var cfeJson = PilotStrap.FreeStyle.Graphics.CustomFlagEditor.Export(cfeImp.Accepted);
+        Assert(cfeJson.IndexOf("DFInt", StringComparison.Ordinal) < cfeJson.IndexOf("FFlag", StringComparison.Ordinal), "Exportar sai em ordem alfabética.");
+        Assert(PilotStrap.FreeStyle.Graphics.CustomFlagEditor.Import(cfeJson, cfeAllowed).Accepted.Count == 3, "O que é exportado volta igual no importar.");
+
+        var cfeSug = PilotStrap.FreeStyle.Graphics.CustomFlagEditor.Suggest("graphics", cfeAllowed);
+        Assert(cfeSug.SequenceEqual(new[] { "FStringDebugGraphicsPreference" }), "Sugestões acham o texto no meio do nome.");
+        Assert(PilotStrap.FreeStyle.Graphics.CustomFlagEditor.Suggest("dfint", cfeAllowed)[0] == "DFIntCSGLevelOfDetailSwitchingDistance", "Quem começa com o texto vem primeiro.");
+        Assert(PilotStrap.FreeStyle.Graphics.CustomFlagEditor.KindOf("FLogNetwork") == PilotStrap.FreeStyle.Graphics.FlagValueKind.Number, "FLog é número.");
+    }
+
     // 17. Metadados de versão dos executáveis (estúdio dead pilot e versão de cada edição)
     foreach (var (asm, expectedVersion, studio) in new[]
              {

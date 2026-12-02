@@ -421,6 +421,103 @@
 
                         <!-- ========== FastFlags (JSON) ========== -->
                         <StackPanel x:Name="SectionFlags" Visibility="Collapsed">
+                            <TextBlock Text="Suas FastFlags" Style="{StaticResource PilotSectionHeaderText}" />
+                            <Border Style="{StaticResource PilotCardStyle}" Margin="0,0,0,18">
+                                <StackPanel>
+                                    <TextBlock Text="Adicione flags extras. Só dá para escolher nomes da lista que o Roblox aceita, e o valor é conferido antes de salvar." Style="{StaticResource PilotSettingDescText}" Margin="0,0,0,12" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="150" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid>
+                                            <TextBox x:Name="CustomFlagNameBox" Style="{StaticResource PilotInputBoxStyle}" FontFamily="Cascadia Mono, Consolas" TextChanged="OnCustomFlagNameChanged" PreviewKeyDown="OnCustomFlagNameKeyDown" />
+                                            <TextBlock x:Name="CustomFlagNamePlaceholder" Text="Nome da flag (comece a digitar)" IsHitTestVisible="False" Margin="23,0,0,0" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource TextSubtleBrush}" />
+                                        </Grid>
+                                        <Grid Grid.Column="2">
+                                            <TextBox x:Name="CustomFlagValueBox" Style="{StaticResource PilotInputBoxStyle}" FontFamily="Cascadia Mono, Consolas" KeyDown="OnCustomFlagValueKeyDown" TextChanged="OnCustomFlagValueChanged" />
+                                            <TextBlock x:Name="CustomFlagValuePlaceholder" Text="Valor" IsHitTestVisible="False" Margin="23,0,0,0" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource TextSubtleBrush}" />
+                                        </Grid>
+                                        <Button Grid.Column="4" Click="OnAddCustomFlag" Style="{StaticResource PilotPrimaryButtonStyle}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE710;" FontFamily="{StaticResource PilotIconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <TextBlock Text="Adicionar" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                    <ListBox x:Name="CustomFlagSuggestions" Visibility="Collapsed" MaxHeight="190" Margin="0,6,0,0" Background="{StaticResource SlateElevatedBrush}" BorderBrush="{StaticResource BorderSubtleBrush}"
+                                             Foreground="{StaticResource TextPrimaryBrush}" FontFamily="Cascadia Mono, Consolas" FontSize="12" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                             PreviewMouseLeftButtonUp="OnCustomFlagSuggestionClick" KeyDown="OnCustomFlagSuggestionKeyDown">
+                                        <ListBox.ItemContainerStyle>
+                                            <Style TargetType="ListBoxItem">
+                                                <Setter Property="Padding" Value="10,5" />
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="ListBoxItem">
+                                                            <Border x:Name="Bd" Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="4">
+                                                                <ContentPresenter />
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentSoftBrush}" />
+                                                                </Trigger>
+                                                                <Trigger Property="IsSelected" Value="True">
+                                                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentSoftBrush}" />
+                                                                    <Setter Property="Foreground" Value="{StaticResource AmberAccentBrush}" />
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
+                                    </ListBox>
+                                    <TextBlock x:Name="CustomFlagHintText" FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" Text="Exemplo: FFlagDebugGraphicsPreferD3D11 = True." />
+
+                                    <TextBlock x:Name="CustomFlagEmptyText" Text="Você ainda não adicionou nenhuma flag." FontSize="12" Foreground="{StaticResource TextSubtleBrush}" Margin="0,14,0,0" />
+                                    <ItemsControl x:Name="CustomFlagList" Margin="0,12,0,0">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{StaticResource SlateElevatedBrush}" CornerRadius="6" Padding="12,7,6,7" Margin="0,0,0,6">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Name}" FontFamily="Cascadia Mono, Consolas" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                                                            <TextBlock Text="{Binding Note}" FontSize="11" Foreground="{StaticResource CoralAccentBrush}" Visibility="{Binding NoteVisibility}" />
+                                                        </StackPanel>
+                                                        <TextBlock Grid.Column="1" Text="{Binding Value}" FontFamily="Cascadia Mono, Consolas" FontSize="12" Foreground="{StaticResource AmberAccentBrush}" VerticalAlignment="Center" Margin="12,0,8,0" MaxWidth="220" TextTrimming="CharacterEllipsis" ToolTip="{Binding Value}" />
+                                                        <Button Grid.Column="2" Click="OnRemoveCustomFlag" Tag="{Binding Name}" Style="{StaticResource PilotLinkButtonStyle}" ToolTip="Remover" Padding="6,2">
+                                                            <TextBlock Text="&#xE711;" FontFamily="{StaticResource PilotIconFont}" FontSize="12" />
+                                                        </Button>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Button Click="OnImportCustomFlags" Style="{StaticResource PilotSecondaryButtonStyle}" ToolTip="Cole um JSON {&quot;Flag&quot;: valor} copiado de outro bootstrapper">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE77F;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <TextBlock Text="Importar da área de transferência" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Click="OnExportCustomFlags" Style="{StaticResource PilotSecondaryButtonStyle}" Margin="8,0,0,0">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <TextBlock Text="Copiar as minhas" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
                             <TextBlock Text="O que o PilotStrap manda para o Roblox" Style="{StaticResource PilotSectionHeaderText}" />
                             <Border Style="{StaticResource PilotCardStyle}">
                                 <StackPanel>
