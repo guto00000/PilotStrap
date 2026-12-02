@@ -814,7 +814,7 @@ try
              {
                  (typeof(LeaguesHardcodedPolicy).Assembly, "1.3.0", "dead pilot"),
                  (typeof(SafeZipExtractor).Assembly, "1.3.0", "dead pilot"),
-                 (typeof(FreeStyleEditionPolicy).Assembly, "1.5.1", "dead pilot")
+                 (typeof(FreeStyleEditionPolicy).Assembly, "1.6.0", "dead pilot")
              })
     {
         var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(asm.Location);

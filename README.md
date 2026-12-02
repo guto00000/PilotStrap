@@ -21,7 +21,7 @@ Bootstrapper open-source de Roblox em C# (.NET 8 / WPF), projetado com dois exec
 ## Download e verificação
 
 1. Baixe a edição que você quer. São executáveis únicos (`win-x64`, self-contained): não precisam de instalação nem do .NET instalado.
-   - **FreeStyle** (Roblox normal / treino): [última release](https://github.com/guto00000/PilotStrap/releases/latest) → `PilotStrap-FreeStyle.exe` (v1.5.1).
+   - **FreeStyle** (Roblox normal / treino): [última release](https://github.com/guto00000/PilotStrap/releases/latest) → `PilotStrap-FreeStyle.exe` (v1.6.0).
    - **Leagues** (ligas / PC Check): [release v1.3.0](https://github.com/guto00000/PilotStrap/releases/tag/v1.3.0) → `PilotStrap-Leagues.exe`. A Leagues está congelada enquanto passa por análise, então ela não sai nas releases novas do FreeStyle (o binário congelado da v1.3.0 ainda traz o nome antigo do estúdio nos metadados).
 2. Confira o SHA-256 com o [`SHA256SUMS.txt`](SHA256SUMS.txt) da release:
    ```powershell
