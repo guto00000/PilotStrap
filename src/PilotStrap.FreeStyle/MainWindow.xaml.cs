@@ -103,6 +103,7 @@ public partial class MainWindow : Window
 
         RefreshUiState();
         RefreshCustomFlags();
+        RefreshIntegrations();
         RefreshReShadeUi();
         RefreshRecentGames();
         ShowSession(_monitor.Current);
@@ -987,6 +988,87 @@ public partial class MainWindow : Window
 
         Clipboard.SetText(CustomFlagEditor.Export(_config.UserCustomFlags));
         SetCustomFlagHint($"{_config.UserCustomFlags.Count} flag(s) copiadas como JSON.", isError: false);
+    }
+
+    // ===================== Abrir junto com o Roblox (integrações) =====================
+
+    private List<IntegrationApp> _integrations = new();
+
+    private void RefreshIntegrations()
+    {
+        _integrations = IntegrationStore.Load(_env);
+        IntegrationsList.ItemsSource = null;
+        IntegrationsList.ItemsSource = _integrations;
+        IntegrationsEmptyText.Visibility = _integrations.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private bool SaveIntegrations(string? hint)
+    {
+        if (!TrySave(() => IntegrationStore.Save(_env, _integrations)))
+        {
+            RefreshIntegrations(); // volta ao que está no arquivo
+            return false;
+        }
+
+        IntegrationsHintText.Foreground = (System.Windows.Media.Brush)FindResource("TextMutedBrush");
+        IntegrationsHintText.Text = hint ?? string.Empty;
+        RefreshIntegrations();
+        return true;
+    }
+
+    /// <summary>Adiciona um programa (botão e QA). Devolve o texto mostrado.</summary>
+    public string AddIntegration(string path)
+    {
+        if (IntegrationStore.TryAdd(_integrations, path) is { } error)
+        {
+            IntegrationsHintText.Foreground = (System.Windows.Media.Brush)FindResource("CoralAccentBrush");
+            IntegrationsHintText.Text = error;
+            return error;
+        }
+
+        SaveIntegrations($"{_integrations[^1].Name} abre junto na próxima vez que o Roblox abrir.");
+        return IntegrationsHintText.Text;
+    }
+
+    private void OnAddIntegration(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Programa para abrir junto com o Roblox",
+            Filter = "Programas (*.exe)|*.exe",
+            CheckFileExists = true,
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)
+        };
+        if (dialog.ShowDialog(this) == true)
+        {
+            AddIntegration(dialog.FileName);
+        }
+    }
+
+    private void OnRemoveIntegration(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is IntegrationApp app && _integrations.Remove(app))
+        {
+            SaveIntegrations($"{app.Name} removido.");
+        }
+    }
+
+    private void OnIntegrationCloseToggled(object sender, RoutedEventArgs e) => SaveIntegrations(null);
+
+    private void OnIntegrationArgsLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox box && box.DataContext is IntegrationApp app)
+        {
+            app.Arguments = box.Text;
+            var stored = IntegrationStore.Load(_env).FirstOrDefault(a => string.Equals(a.Path, app.Path, StringComparison.OrdinalIgnoreCase));
+            if (stored is not null && stored.Arguments == app.Arguments.Trim())
+            {
+                return; // nada mudou: sem aviso "Salvo"
+            }
+
+            app.Arguments = app.Arguments.Trim();
+            SaveIntegrations(null);
+        }
     }
 
     private void OnCopyJson(object sender, RoutedEventArgs e)

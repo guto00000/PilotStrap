@@ -17,9 +17,12 @@ public sealed class FreeStyleLaunchPrep
     private readonly ReShadeManager _reshade;
     private readonly DldsrSession _dldsr;
     private readonly OverlayController? _overlay;
+    private readonly PilotStrap.FreeStyle.Play.IntegrationRunner? _integrations;
 
-    public FreeStyleLaunchPrep(IsolatedEnvironment env, LauncherConfig config, ReShadeManager reshade, DldsrSession dldsr, OverlayController? overlay = null)
+    public FreeStyleLaunchPrep(IsolatedEnvironment env, LauncherConfig config, ReShadeManager reshade, DldsrSession dldsr, OverlayController? overlay = null,
+        PilotStrap.FreeStyle.Play.IntegrationRunner? integrations = null)
     {
+        _integrations = integrations;
         _overlay = overlay;
         _env = env;
         _config = config;
@@ -38,6 +41,9 @@ public sealed class FreeStyleLaunchPrep
     public async Task PrepareAsync(string versionDirectory, CancellationToken ct)
     {
         await _reshade.PreLaunchAsync(versionDirectory, ct);
+
+        // Programas que o jogador pediu para abrir junto (página Discord & Integrações).
+        _integrations?.StartAll();
 
         // ReShade por overlay (processo separado): ele espera a janela do Roblox abrir e fecha junto com o jogo.
         _overlay?.StartIfEnabled();

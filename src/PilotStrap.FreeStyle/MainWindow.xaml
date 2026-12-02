@@ -1017,6 +1017,64 @@
                                     </Border>
                                 </StackPanel>
                             </Border>
+
+                            <TextBlock Text="Abrir junto com o Roblox" Style="{StaticResource PilotSectionHeaderText}" />
+                            <Border Style="{StaticResource PilotCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="Programas que o PilotStrap abre quando você inicia o Roblox (música, OBS, um app de chat). Se já estiver aberto, não abre de novo. Com &quot;Fechar junto&quot;, fecha quando o Roblox fecha." Style="{StaticResource PilotSettingDescText}" Margin="0,0,0,12" />
+                                    <TextBlock x:Name="IntegrationsEmptyText" Text="Nenhum programa ainda." FontSize="12" Foreground="{StaticResource TextSubtleBrush}" Margin="0,0,0,10" />
+                                    <ItemsControl x:Name="IntegrationsList">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{StaticResource SlateElevatedBrush}" CornerRadius="6" Padding="12,8,6,8" Margin="0,0,0,6">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="170" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding Path}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" />
+                                                        </StackPanel>
+                                                        <Grid Grid.Column="1" VerticalAlignment="Center">
+                                                            <TextBox x:Name="ArgsBox" Text="{Binding Arguments, UpdateSourceTrigger=LostFocus}" Style="{StaticResource PilotInputBoxStyle}" Height="30" FontSize="12" FontFamily="Cascadia Mono, Consolas"
+                                                                     LostFocus="OnIntegrationArgsLostFocus" ToolTip="Argumentos (opcional), ex.: --minimized" MaxLength="512" />
+                                                            <TextBlock Text="Argumentos (opcional)" IsHitTestVisible="False" Margin="23,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource TextSubtleBrush}">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Text, ElementName=ArgsBox}" Value="">
+                                                                                <Setter Property="Visibility" Value="Visible" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                        </Grid>
+                                                        <CheckBox Grid.Column="2" IsChecked="{Binding CloseWithRoblox}" Content="Fechar junto" Click="OnIntegrationCloseToggled" Foreground="{StaticResource TextPrimaryBrush}"
+                                                                  FontSize="12" VerticalAlignment="Center" Margin="12,0,4,0" ToolTip="Fecha este programa quando o Roblox fechar (só se foi o PilotStrap que abriu)" />
+                                                        <Button Grid.Column="3" Click="OnRemoveIntegration" Tag="{Binding}" Style="{StaticResource PilotLinkButtonStyle}" ToolTip="Remover" Padding="6,2" VerticalAlignment="Center">
+                                                            <TextBlock Text="&#xE711;" FontFamily="{StaticResource PilotIconFont}" FontSize="12" />
+                                                        </Button>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <DockPanel Margin="0,6,0,0" LastChildFill="True">
+                                        <Button DockPanel.Dock="Left" Click="OnAddIntegration" Style="{StaticResource PilotSecondaryButtonStyle}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE710;" FontFamily="{StaticResource PilotIconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <TextBlock Text="Adicionar programa…" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <TextBlock x:Name="IntegrationsHintText" FontSize="12" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
 
                         <!-- ========== Sobre a FreeStyle ========== -->

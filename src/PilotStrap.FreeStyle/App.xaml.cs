@@ -104,7 +104,9 @@ public partial class App : Application
         monitor.Start();
 
         var overlay = new OverlayController(reshade);
-        var prep = new FreeStyleLaunchPrep(env, config, reshade, dldsr, overlay);
+        var integrations = new IntegrationRunner(env);
+        monitor.SessionUpdated += _ => integrations.OnRobloxState(monitor.IsRobloxRunning);
+        var prep = new FreeStyleLaunchPrep(env, config, reshade, dldsr, overlay, integrations);
 
         async Task LaunchAsync(string? uri, IProgress<(string Status, double Progress)> progress)
         {

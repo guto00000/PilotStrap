@@ -1062,6 +1062,40 @@ try
         Assert(trLong.Tooltip.Length <= PilotStrap.FreeStyle.Play.TrayPlanner.MaxTooltip, "Dica da bandeja cabe no limite do Windows.");
     }
 
+    // 37. Integrações (FreeStyle): só .exe com caminho completo, sem repetir, sem Roblox/PilotStrap; salva e relê
+    {
+        var igDir = Path.Combine(tempBase, "integracoes");
+        Directory.CreateDirectory(igDir);
+        var igExe = Path.Combine(igDir, "MeuApp.exe");
+        File.WriteAllBytes(igExe, new byte[] { 0x4D, 0x5A });
+        Assert(PilotStrap.FreeStyle.Play.IntegrationStore.Validate("MeuApp.exe") is not null, "Caminho relativo é recusado.");
+        Assert(PilotStrap.FreeStyle.Play.IntegrationStore.Validate(Path.Combine(igDir, "script.bat")) is { } igE1 && igE1.Contains(".exe"), "Só .exe.");
+        Assert(PilotStrap.FreeStyle.Play.IntegrationStore.Validate(Path.Combine(igDir, "RobloxPlayerBeta.exe")) is not null, "O próprio Roblox não entra na lista.");
+        Assert(PilotStrap.FreeStyle.Play.IntegrationStore.Validate(Path.Combine(igDir, "Sumiu.exe")) is { } igE2 && igE2.Contains("não existe"), "Arquivo que não existe é recusado.");
+
+        var igList = new List<PilotStrap.FreeStyle.Play.IntegrationApp>();
+        Assert(PilotStrap.FreeStyle.Play.IntegrationStore.TryAdd(igList, igExe) is null && igList[0].Name == "MeuApp" && igList[0].CloseWithRoblox, "Adiciona com o nome do arquivo e 'fechar junto' ligado.");
+        Assert(PilotStrap.FreeStyle.Play.IntegrationStore.TryAdd(igList, igExe.ToUpperInvariant()) is { } igE3 && igE3.Contains("já está"), "Não repete o mesmo programa.");
+
+        var igEnv = new IsolatedEnvironment("PilotStrapTestIntegrations", Path.Combine(tempBase, "ig-env"));
+        igEnv.EnsureDirectories();
+        igList[0].Arguments = "--minimized";
+        PilotStrap.FreeStyle.Play.IntegrationStore.Save(igEnv, igList);
+        var igBack = PilotStrap.FreeStyle.Play.IntegrationStore.Load(igEnv);
+        Assert(igBack.Count == 1 && igBack[0].Arguments == "--minimized" && igBack[0].Path == igExe, "Salva e relê a lista.");
+        File.WriteAllText(PilotStrap.FreeStyle.Play.IntegrationStore.FilePath(igEnv), "{ quebrado");
+        Assert(PilotStrap.FreeStyle.Play.IntegrationStore.Load(igEnv).Count == 0, "Arquivo quebrado vira lista vazia (não derruba o app).");
+
+        var igPlan = PilotStrap.FreeStyle.Play.IntegrationRunner.PlanStart(new[]
+        {
+            new PilotStrap.FreeStyle.Play.IntegrationApp { Path = igExe },
+            new PilotStrap.FreeStyle.Play.IntegrationApp { Path = Path.Combine(igDir, "Sumiu.exe") }
+        }, path => false);
+        Assert(igPlan.Count == 1 && igPlan[0].Path == igExe, "Só abre o que existe.");
+        Assert(PilotStrap.FreeStyle.Play.IntegrationRunner.PlanStart(new[] { new PilotStrap.FreeStyle.Play.IntegrationApp { Path = igExe } }, path => true).Count == 0,
+            "Programa que já está aberto não abre de novo.");
+    }
+
     // 17. Metadados de versão dos executáveis (estúdio dead pilot e versão de cada edição)
     foreach (var (asm, expectedVersion, studio) in new[]
              {
