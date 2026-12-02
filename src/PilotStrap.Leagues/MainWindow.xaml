@@ -522,7 +522,7 @@
                                         <Button Click="OnRunSanitizeNow" Style="{StaticResource PilotSecondaryButtonStyle}" Margin="0,0,10,0">
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="&#xE72C;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                                <TextBlock Text="Re-executar Sanitização" VerticalAlignment="Center" />
+                                                <TextBlock Text="Aplicar as travas de novo" VerticalAlignment="Center" />
                                             </StackPanel>
                                         </Button>
                                         <Button Click="OnOpenIsolatedFolder" Style="{StaticResource PilotSecondaryButtonStyle}">

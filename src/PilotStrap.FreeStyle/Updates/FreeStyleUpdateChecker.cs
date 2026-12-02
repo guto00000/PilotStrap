@@ -35,7 +35,7 @@ public sealed class FreeStyleUpdateChecker
     {
         get
         {
-            var v = Assembly.GetEntryAssembly()?.GetName().Version ?? typeof(FreeStyleUpdateChecker).Assembly.GetName().Version;
+            var v = typeof(FreeStyleUpdateChecker).Assembly.GetName().Version; // a própria edição (não quem iniciou o processo)
             return v is null ? new Version(0, 0, 0) : new Version(v.Major, v.Minor, Math.Max(0, v.Build));
         }
     }
