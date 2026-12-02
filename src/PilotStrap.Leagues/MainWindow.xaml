@@ -244,7 +244,7 @@
                                             </Border>
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
                                                 <TextBlock Text="Limite de FPS competitivo" Style="{StaticResource PilotSettingTitleText}" />
-                                                <TextBlock Text="Trava hard-coded &lt;= 240. Qualquer valor acima de 240 (ou &lt;= 0) é forçado para 240." Style="{StaticResource PilotSettingDescText}" />
+                                                <TextBlock Text="Máximo de 240 FPS, fixo. Qualquer valor acima de 240 (ou zero) vira 240." Style="{StaticResource PilotSettingDescText}" />
                                             </StackPanel>
                                             <ComboBox x:Name="FpsComboBox" Grid.Column="2" Width="150" VerticalAlignment="Center" SelectionChanged="OnFpsChanged">
                                                 <ComboBoxItem Content="60" />
@@ -267,8 +267,8 @@
                                                 <TextBlock Text="&#xE895;" Style="{StaticResource PilotIconText}" FontSize="16" />
                                             </Border>
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
-                                                <TextBlock Text="Sincronizar FramerateCap no GlobalBasicSettings_13.xml" Style="{StaticResource PilotSettingTitleText}" />
-                                                <TextBlock Text="Mantém o limite do menu do Roblox igual ao do PilotStrap (&lt;= 240)." Style="{StaticResource PilotSettingDescText}" />
+                                                <TextBlock Text="Mesmo limite no menu do Roblox" Style="{StaticResource PilotSettingTitleText}" />
+                                                <TextBlock Text="Grava o limite de FPS do menu do Roblox igual ao do PilotStrap (até 240), para o FPS não oscilar." Style="{StaticResource PilotSettingDescText}" />
                                             </StackPanel>
                                             <ui:ToggleSwitch x:Name="SyncGbsCheck" Grid.Column="2" Checked="OnConfigSwitchChanged" Unchecked="OnConfigSwitchChanged" />
                                         </Grid>
@@ -297,42 +297,42 @@
                                 </Border>
                             </Border>
 
-                            <TextBlock Text="Travas de conformidade (somente leitura)" Style="{StaticResource PilotSectionHeaderText}" />
+                            <TextBlock Text="Travas da liga (não dá para mudar)" Style="{StaticResource PilotSectionHeaderText}" />
                             <Border Style="{StaticResource PilotSettingsGroupStyle}">
                                 <StackPanel>
                                     <Border Style="{StaticResource PilotSettingRowStyle}" MinHeight="0" Padding="18,11">
                                         <DockPanel>
-                                            <TextBlock DockPanel.Dock="Right" Text="&lt;= 240" FontFamily="Cascadia Mono, Consolas" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource EditionBadgeTextBrush}" VerticalAlignment="Center" />
+                                            <TextBlock DockPanel.Dock="Right" Text="até 240" FontFamily="Cascadia Mono, Consolas" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource EditionBadgeTextBrush}" VerticalAlignment="Center" />
                                             <TextBlock Text="&#xE72E;" Style="{StaticResource PilotIconText}" FontSize="13" Foreground="{StaticResource TextSubtleBrush}" Margin="0,0,12,0" />
-                                            <TextBlock Text="DFIntTaskSchedulerTargetFps" FontFamily="Cascadia Mono, Consolas" FontSize="12.5" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="Limite de FPS" FontSize="12.5" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" /><TextBlock Text="DFIntTaskSchedulerTargetFps" FontFamily="Cascadia Mono, Consolas" FontSize="11" Foreground="{StaticResource TextSubtleBrush}" VerticalAlignment="Center" Margin="10,1,0,0" /></StackPanel>
                                         </DockPanel>
                                     </Border>
                                     <Border Style="{StaticResource PilotSettingRowStyle}" MinHeight="0" Padding="18,11">
                                         <DockPanel>
                                             <TextBlock DockPanel.Dock="Right" Text="10" FontFamily="Cascadia Mono, Consolas" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource EditionBadgeTextBrush}" VerticalAlignment="Center" />
                                             <TextBlock Text="&#xE72E;" Style="{StaticResource PilotIconText}" FontSize="13" Foreground="{StaticResource TextSubtleBrush}" Margin="0,0,12,0" />
-                                            <TextBlock Text="DFIntMaxFrameBufferSize" FontFamily="Cascadia Mono, Consolas" FontSize="12.5" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="Fila de quadros (menos atraso)" FontSize="12.5" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" /><TextBlock Text="DFIntMaxFrameBufferSize" FontFamily="Cascadia Mono, Consolas" FontSize="11" Foreground="{StaticResource TextSubtleBrush}" VerticalAlignment="Center" Margin="10,1,0,0" /></StackPanel>
                                         </DockPanel>
                                     </Border>
                                     <Border Style="{StaticResource PilotSettingRowStyle}" MinHeight="0" Padding="18,11">
                                         <DockPanel>
                                             <TextBlock DockPanel.Dock="Right" Text="1492" FontFamily="Cascadia Mono, Consolas" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource EditionBadgeTextBrush}" VerticalAlignment="Center" />
                                             <TextBlock Text="&#xE72E;" Style="{StaticResource PilotIconText}" FontSize="13" Foreground="{StaticResource TextSubtleBrush}" Margin="0,0,12,0" />
-                                            <TextBlock Text="DFIntConnectionMTUSize" FontFamily="Cascadia Mono, Consolas" FontSize="12.5" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="Tamanho do pacote de rede" FontSize="12.5" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" /><TextBlock Text="DFIntConnectionMTUSize" FontFamily="Cascadia Mono, Consolas" FontSize="11" Foreground="{StaticResource TextSubtleBrush}" VerticalAlignment="Center" Margin="10,1,0,0" /></StackPanel>
                                         </DockPanel>
                                     </Border>
                                     <Border Style="{StaticResource PilotSettingRowStyle}" MinHeight="0" Padding="18,11">
                                         <DockPanel>
                                             <TextBlock DockPanel.Dock="Right" Text="11 categorias bloqueadas" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource EditionBadgeTextBrush}" VerticalAlignment="Center" />
                                             <TextBlock Text="&#xE72E;" Style="{StaticResource PilotIconText}" FontSize="13" Foreground="{StaticResource TextSubtleBrush}" Margin="0,0,12,0" />
-                                            <TextBlock Text="Blacklist física / rede" FontSize="12.5" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                            <TextBlock Text="Flags de física e de rede" FontSize="12.5" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
                                         </DockPanel>
                                     </Border>
                                     <Border Style="{StaticResource PilotSettingRowLastStyle}" MinHeight="0" Padding="18,11">
                                         <DockPanel>
                                             <TextBlock DockPanel.Dock="Right" Text="bloqueado e removido" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource EditionBadgeTextBrush}" VerticalAlignment="Center" />
                                             <TextBlock Text="&#xE72E;" Style="{StaticResource PilotIconText}" FontSize="13" Foreground="{StaticResource TextSubtleBrush}" Margin="0,0,12,0" />
-                                            <TextBlock Text="ReShade / DLL proxy (dxgi, d3d*)" FontSize="12.5" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                            <TextBlock Text="ReShade e DLLs injetadas (dxgi, d3d*)" FontSize="12.5" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
                                         </DockPanel>
                                     </Border>
                                 </StackPanel>
@@ -341,10 +341,10 @@
 
                         <!-- ========== FastFlags (JSON) ========== -->
                         <StackPanel x:Name="SectionFlags" Visibility="Collapsed">
-                            <TextBlock Text="ClientAppSettings.json (sanitizado pela Política Leagues)" Style="{StaticResource PilotSectionHeaderText}" />
+                            <TextBlock Text="ClientAppSettings.json (conferido pela política Leagues)" Style="{StaticResource PilotSectionHeaderText}" />
                             <Border Style="{StaticResource PilotCardStyle}">
                                 <StackPanel>
-                                    <TextBlock Text="Arquivo ativo gerado pelo PilotStrap depois das travas hard-coded. Somente leitura." Style="{StaticResource PilotSettingDescText}" Margin="0,0,0,12" />
+                                    <TextBlock Text="O arquivo que o Roblox vai ler, gerado depois das travas da liga. Somente leitura." Style="{StaticResource PilotSettingDescText}" Margin="0,0,0,12" />
                                     <TextBox x:Name="JsonPreviewBox" Height="340" Style="{StaticResource PilotCodeBoxStyle}" />
                                     <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
                                         <Button Click="OnCopyJson" Style="{StaticResource PilotSecondaryButtonStyle}" Margin="0,0,10,0">
@@ -356,7 +356,7 @@
                                         <Button Click="OnRunSanitizeNow" Style="{StaticResource PilotSecondaryButtonStyle}">
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="&#xE72C;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                                <TextBlock Text="Re-aplicar Sanitização" VerticalAlignment="Center" />
+                                                <TextBlock Text="Aplicar as travas de novo" VerticalAlignment="Center" />
                                             </StackPanel>
                                         </Button>
                                     </StackPanel>

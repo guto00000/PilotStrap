@@ -320,7 +320,7 @@ public partial class MainWindow : Window
         PilotToast.Show(RootGrid, "Salvo — vale na próxima vez que o Roblox abrir", bottomOffset: 78);
         _lastReport = _policy.SanitizeAndPersist(_env, _config);
         RefreshUiState();
-        StatusText.Text = $"{PresetProfiles.GetPresetDisplayName(preset)} aplicado e sanitizado.";
+        StatusText.Text = $"{PresetProfiles.GetPresetDisplayName(preset)} aplicado (travas da liga conferidas).";
     }
 
     private void OnSelectPerformance(object sender, RoutedEventArgs e) => ApplyPreset(GraphicsPreset.Performance);
@@ -386,7 +386,7 @@ public partial class MainWindow : Window
     {
         _lastReport = _policy.SanitizeAndPersist(_env, _config);
         RefreshUiState();
-        StatusText.Text = "Sanitização hard-coded concluída.";
+        StatusText.Text = "Travas da liga aplicadas de novo.";
     }
 
     private void OnOpenIsolatedFolder(object sender, RoutedEventArgs e)
