@@ -32,13 +32,26 @@ public sealed class FreeStyleEditionPolicy : IEditionPolicy
             ExecutableSha256 = IntegrityHashAuditor.ComputeCurrentExecutableSha256()
         };
 
-        // Visual do FreeStyle: só FastFlags que o Roblox ainda aceita (allowlist oficial); o resto seria ignorado.
+        // Visual do FreeStyle: só FastFlags que o Roblox ainda aceita (allowlist publicada pelo Roblox, salva pelo
+        // LiveFlagAllowlist; sem cópia salva, a lista fixa). O resto seria ignorado pelo jogo.
+        var allowed = new LiveFlagAllowlist(environment).Current().Flags;
         var visual = FreeStyleVisualProfiles.Load(environment, config.SelectedPreset);
-        var merged = FreeStyleVisualProfiles.GetFlags(visual.Preset);
+        var merged = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var kv in FreeStyleVisualProfiles.GetFlags(visual.Preset))
+        {
+            if (allowed.Contains(kv.Key))
+            {
+                merged[kv.Key] = kv.Value;
+            }
+            else
+            {
+                report.RemovedBlacklistedFlags.Add($"{kv.Key} (do visual; saiu da lista do Roblox)");
+            }
+        }
 
         foreach (var kv in config.UserCustomFlags.Concat(requestedFlags ?? new Dictionary<string, string>()))
         {
-            if (FreeStyleVisualProfiles.RobloxAllowedFlags.Contains(kv.Key))
+            if (allowed.Contains(kv.Key))
             {
                 merged[kv.Key] = kv.Value;
             }

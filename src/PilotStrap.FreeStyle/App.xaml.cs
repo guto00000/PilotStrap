@@ -51,17 +51,28 @@ public partial class App : Application
         // Limite de FPS único (Automático = taxa do monitor, padrão). O mesmo valor vai para o FastFlag e para o
         // limite do menu do Roblox na hora do launch, para o FPS não ficar oscilando.
         var fpsTarget = FpsPlanner.ResolveTarget(FpsPlanner.Load(env), MonitorInfo.GetPrimaryRefreshRate());
-        if (config.TargetFps != fpsTarget)
+        bool sanitized = true;
+        try
         {
-            config.TargetFps = fpsTarget;
-            ClientAppSettingsManager.SaveConfig(env, config);
-        }
+            if (config.TargetFps != fpsTarget)
+            {
+                config.TargetFps = fpsTarget;
+                ClientAppSettingsManager.SaveConfig(env, config);
+            }
 
-        policy.SanitizeAndPersist(env, config);
+            policy.SanitizeAndPersist(env, config);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            // Arquivo travado (antivírus, Roblox aberto) ou sem permissão: o app abre mesmo assim. O launch grava
+            // de novo e, se ainda falhar, mostra o erro na janela em vez de o programa fechar sem aviso.
+            sanitized = false;
+            config.TargetFps = fpsTarget;
+        }
 
         if (LaunchArguments.HasFlag(e.Args, "--sanitize-only"))
         {
-            Shutdown(0);
+            Shutdown(sanitized ? 0 : 1);
             return;
         }
 
@@ -87,6 +98,8 @@ public partial class App : Application
             Interlocked.Increment(ref _launchesInFlight);
             try
             {
+                // Lista de FastFlags aceitas pelo Roblox (no máximo 1 busca por dia; sem rede usa a salva).
+                await new LiveFlagAllowlist(env).RefreshAsync();
                 await RobloxBootstrapperRunner.LaunchAsync(env, policy, config, uri, progress, preLaunchHook: prep.PrepareAsync);
             }
             finally

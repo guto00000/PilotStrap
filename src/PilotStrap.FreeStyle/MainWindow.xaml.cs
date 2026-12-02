@@ -110,8 +110,35 @@ public partial class MainWindow : Window
     private async void OnWindowLoaded(object sender, RoutedEventArgs e)
     {
         _ = RefreshUpdateAsync(force: false);
+        _ = RefreshAllowlistAsync();
         await PrepareClientAsync();
         await _monitor.RefreshNowAsync();
+    }
+
+    // ===================== Allowlist de FastFlags do Roblox =====================
+
+    private async Task RefreshAllowlistAsync()
+    {
+        var allowlist = new LiveFlagAllowlist(_env);
+        ShowAllowlistStatus(allowlist.Current());
+        var snapshot = await allowlist.RefreshAsync();
+        ShowAllowlistStatus(snapshot);
+        try
+        {
+            _policy.SanitizeAndPersist(_env, _config); // aplica a lista nova, se mudou
+            RefreshUiState();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // arquivo travado agora: a lista nova entra no próximo salvar/launch
+        }
+    }
+
+    private void ShowAllowlistStatus(AllowlistSnapshot snapshot)
+    {
+        AllowlistStatusText.Text = snapshot.Source == AllowlistSource.Live && snapshot.FetchedAtUtc is { } at
+            ? $"Lista de flags aceitas pelo Roblox: {snapshot.Flags.Count} flags (conferida em {at.ToLocalTime():dd/MM HH:mm})."
+            : $"Lista de flags aceitas pelo Roblox: {snapshot.Flags.Count} flags (lista interna; ainda não deu para conferir com o Roblox).";
     }
 
     // ===================== Atualizações (só aviso; nunca baixa sozinho) =====================

@@ -423,7 +423,8 @@
                             <TextBlock Text="O que o PilotStrap manda para o Roblox" Style="{StaticResource PilotSectionHeaderText}" />
                             <Border Style="{StaticResource PilotCardStyle}">
                                 <StackPanel>
-                                    <TextBlock Text="Para curiosos e para tirar dúvidas: este é o ClientAppSettings.json que o FreeStyle gera a partir das suas escolhas. Você não precisa mexer aqui." Style="{StaticResource PilotSettingDescText}" Margin="0,0,0,12" />
+                                    <TextBlock Text="Para curiosos e para tirar dúvidas: este é o ClientAppSettings.json que o FreeStyle gera a partir das suas escolhas. Você não precisa mexer aqui." Style="{StaticResource PilotSettingDescText}" Margin="0,0,0,8" />
+                                    <TextBlock x:Name="AllowlistStatusText" FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
                                     <TextBox x:Name="JsonPreviewBox" Height="330" Style="{StaticResource PilotCodeBoxStyle}" Foreground="{StaticResource AmberAccentBrush}" />
                                     <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
                                         <Button Click="OnCopyJson" Style="{StaticResource PilotSecondaryButtonStyle}">

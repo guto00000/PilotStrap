@@ -809,6 +809,77 @@ try
         Assert(failedCleanly, "Sem nenhum espelho no ar, o erro é claro (IOException) em vez de travar.");
     }
 
+    // 28. FreeStyle: allowlist de FastFlags ao vivo (formato do Roblox, cache, sem rede e lista que encolheu)
+    {
+        static string SettingsJson(params string[] allowed) =>
+            JsonSerializer.Serialize(new Dictionary<string, object>
+            {
+                ["applicationSettings"] = new Dictionary<string, string>
+                {
+                    ["DFStringAllowedPublicFlags"] = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(
+                        JsonSerializer.Serialize(new { Signature = "abc123", Allowed = allowed })))
+                }
+            });
+
+        var LA = typeof(PilotStrap.FreeStyle.Graphics.LiveFlagAllowlist);
+        var allowParsed = PilotStrap.FreeStyle.Graphics.LiveFlagAllowlist.ParseSettingsResponse(SettingsJson("FFlagDebugSkyGray", "DFIntTextureQualityOverride"));
+        Assert(allowParsed is { Count: 2 } && allowParsed.Contains("fflagdebugskygray"), "Lê o base64 {Signature, Allowed} do Roblox (sem diferenciar maiúsculas).");
+        Assert(PilotStrap.FreeStyle.Graphics.LiveFlagAllowlist.ParseSettingsResponse(SettingsJson("FFlagOk", "rm -rf /")) is null,
+            "Nome de flag inválido = resposta inteira descartada.");
+        Assert(PilotStrap.FreeStyle.Graphics.LiveFlagAllowlist.ParseSettingsResponse(SettingsJson()) is null, "Lista vazia é descartada.");
+        Assert(PilotStrap.FreeStyle.Graphics.LiveFlagAllowlist.ParseSettingsResponse("{\"applicationSettings\":{\"DFStringAllowedPublicFlags\":\"%%%\"}}") is null,
+            "Base64 inválido é descartado.");
+        Assert(PilotStrap.FreeStyle.Graphics.LiveFlagAllowlist.ParseSettingsResponse("<html>") is null, "Resposta que não é JSON é descartada.");
+
+        var liveEnv = new IsolatedEnvironment("PilotStrapLiveAllowlist", tempBase);
+        var live = new PilotStrap.FreeStyle.Graphics.LiveFlagAllowlist(liveEnv);
+        Assert(live.Current().Source == PilotStrap.FreeStyle.Graphics.AllowlistSource.BuiltIn
+               && live.Current().Flags.Count == PilotStrap.FreeStyle.Graphics.FreeStyleVisualProfiles.RobloxAllowedFlags.Count,
+            "Sem cópia salva, usa a lista fixa.");
+
+        var offline = live.RefreshAsync(handler: new FakeHttpHandler(_ => throw new HttpRequestException("sem rede"))).GetAwaiter().GetResult();
+        Assert(offline.Source == PilotStrap.FreeStyle.Graphics.AllowlistSource.BuiltIn, "Sem rede, continua na lista fixa e não lança.");
+
+        // O Roblox tirou o MSAA e o SkyGray da lista: o visual perde só o MSAA, a flag do jogador sai e os dois vão para o relatório.
+        var shrunk = PilotStrap.FreeStyle.Graphics.FreeStyleVisualProfiles.RobloxAllowedFlags
+            .Where(f => f is not "FIntDebugForceMSAASamples" and not "FFlagDebugSkyGray").ToArray();
+        int calls = 0;
+        var handler = new FakeHttpHandler(req =>
+        {
+            calls++;
+            Assert(req.RequestUri!.Host == "clientsettingscdn.roblox.com", "Só busca no domínio oficial do Roblox.");
+            return FakeHttpHandler.Text(SettingsJson(shrunk));
+        });
+        var fetched = live.RefreshAsync(handler: handler).GetAwaiter().GetResult();
+        Assert(fetched.Source == PilotStrap.FreeStyle.Graphics.AllowlistSource.Live && fetched.Flags.Count == shrunk.Length && calls == 1,
+            "Busca a lista do Roblox e salva a cópia.");
+        live.RefreshAsync(handler: handler).GetAwaiter().GetResult();
+        Assert(calls == 1, "Dentro de 24 h não busca de novo (usa a cópia salva).");
+        live.RefreshAsync(force: true, handler: new FakeHttpHandler(_ => FakeHttpHandler.Status(500))).GetAwaiter().GetResult();
+        Assert(live.Current().Flags.Count == shrunk.Length, "Erro do servidor não apaga a cópia salva.");
+
+        PilotStrap.FreeStyle.Graphics.FreeStyleVisualProfiles.Save(liveEnv,
+            new PilotStrap.FreeStyle.Graphics.FreeStyleVisualSettings { Preset = PilotStrap.FreeStyle.Graphics.FreeStyleVisualPreset.Cinema });
+        var liveCfg = new LauncherConfig { TargetFps = 144 };
+        liveCfg.UserCustomFlags["FFlagDebugSkyGray"] = "True";
+        var liveReport = freeStylePolicy.SanitizeAndPersist(liveEnv, liveCfg);
+        var liveFlags = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(liveEnv.StagingClientAppSettingsPath))!;
+        Assert(!liveFlags.ContainsKey("FIntDebugForceMSAASamples") && !liveFlags.ContainsKey("FFlagDebugSkyGray")
+               && liveFlags["DFIntTextureQualityOverride"] == "3",
+            "A política usa a lista do Roblox: o que saiu dela não vai para o JSON, o resto do visual continua.");
+        Assert(liveReport.RemovedBlacklistedFlags.Any(f => f.StartsWith("FIntDebugForceMSAASamples") && f.Contains("visual"))
+               && liveReport.RemovedBlacklistedFlags.Any(f => f.StartsWith("FFlagDebugSkyGray")),
+            "Flags que saíram da lista aparecem no relatório.");
+
+        File.WriteAllText(PilotStrap.FreeStyle.Graphics.LiveFlagAllowlist.CachePath(liveEnv),
+            "{\"fetchedAtUtc\":\"2026-01-01T00:00:00Z\",\"allowed\":[\"FFlagOk\",\"bad name\"]}");
+        Assert(live.Current().Source == PilotStrap.FreeStyle.Graphics.AllowlistSource.BuiltIn, "Cópia salva adulterada é ignorada (volta para a lista fixa).");
+
+        // A Leagues não usa a allowlist ao vivo.
+        Assert(!typeof(LeaguesHardcodedPolicy).Assembly.GetReferencedAssemblies().Any(a => a.Name == LA.Assembly.GetName().Name),
+            "A Leagues não referencia o FreeStyle (allowlist ao vivo é só do FreeStyle).");
+    }
+
     // 17. Metadados de versão dos executáveis (estúdio dead pilot e versão de cada edição)
     foreach (var (asm, expectedVersion, studio) in new[]
              {
