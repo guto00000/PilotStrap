@@ -794,7 +794,13 @@ try
         var gotHash = client.GetLatestVersionHashAsync().GetAwaiter().GetResult();
         Assert(gotHash == hash, "Versão: endpoint com CDN fora do ar cai no endpoint normal.");
 
-        var exe = client.EnsureVersionInstalledAsync(dlEnv, hash).GetAwaiter().GetResult();
+        var dlReports = new ListProgress<(string Status, double Progress)>();
+        var exe = client.EnsureVersionInstalledAsync(dlEnv, hash, dlReports).GetAwaiter().GetResult();
+        Assert(dlReports.Items.All(r => r.Progress is >= 0 and <= 1), "Progresso sempre entre 0 e 1, mesmo com tentativas desfeitas.");
+        var lastPkg = dlReports.Items.Last(r => r.Status.Contains("pacotes"));
+        var totalMb = ((appZip.Length + fontsZip.Length + skyZip.Length) / 1048576.0).ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
+        Assert(lastPkg.Status.StartsWith($"Baixando {totalMb} de {totalMb} MB") && lastPkg.Status.EndsWith("(3/3 pacotes)") && lastPkg.Progress > 0.95,
+            $"No fim, bytes baixados = total do manifesto (as tentativas que falharam não contam). Obtido: '{lastPkg.Status}' {lastPkg.Progress}.");
         Assert(client.PreferredMirror == mB, "Escolhe o espelho que respondeu (A estava fora do ar).");
         Assert(File.Exists(exe) && RobloxDeploymentClient.IsVersionComplete(dlEnv, hash), "Instala mesmo com erro 500, pacote corrompido e download travado.");
         Assert(appHits == 2 && fontHits == 2 && skyHits == 2, $"Cada falha é tentada de novo (app {appHits}, fontes {fontHits}, céu {skyHits}).");
@@ -807,6 +813,30 @@ try
         catch (IOException) { failedCleanly = true; }
         deadClient.Dispose();
         Assert(failedCleanly, "Sem nenhum espelho no ar, o erro é claro (IOException) em vez de travar.");
+    }
+
+    // 29. DownloadMeter: bytes, velocidade na janela recente, tempo restante e limite de reportes
+    {
+        var now = new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero);
+        var meter = new DownloadMeter(100L * 1048576, () => now);
+        Assert(meter.Describe() == "Baixando 0,0 de 100 MB", $"Sem dados ainda, sem velocidade: '{meter.Describe()}'.");
+        meter.Add(0);
+        now = now.AddSeconds(1); meter.Add(10L * 1048576);
+        now = now.AddSeconds(1); meter.Add(10L * 1048576);
+        Assert(Math.Abs(meter.BytesPerSecond - 10L * 1048576) < 1, $"10 MB/s (obtido {meter.BytesPerSecond}).");
+        Assert(meter.Describe() == "Baixando 20,0 de 100 MB · 10,0 MB/s · ~8 s", $"Texto: '{meter.Describe()}'.");
+        now = now.AddSeconds(10); meter.Add(10L * 1048576);
+        Assert(meter.BytesPerSecond < 4L * 1048576, "Velocidade é da janela recente (amostras antigas saem).");
+        meter.Add(-10L * 1048576);
+        Assert(meter.DownloadedBytes == 20L * 1048576, "Tentativa desfeita volta os bytes.");
+        meter.Add(500L * 1048576);
+        Assert(meter.DownloadedBytes == meter.TotalBytes && meter.Fraction == 1, "Nunca passa de 100%.");
+        Assert(meter.ShouldReport() && !meter.ShouldReport(), "No máximo um reporte a cada 250 ms.");
+        now = now.AddMilliseconds(300);
+        Assert(meter.ShouldReport(), "Depois de 250 ms reporta de novo.");
+        Assert(DownloadMeter.FormatEta(TimeSpan.FromSeconds(95)) == "1 min 35 s" && DownloadMeter.FormatEta(TimeSpan.FromHours(2)) == "mais de 1 h",
+            "Tempo restante legível.");
+        Assert(new DownloadMeter(0).Fraction == 0, "Manifesto sem tamanhos não divide por zero.");
     }
 
     // 28. FreeStyle: allowlist de FastFlags ao vivo (formato do Roblox, cache, sem rede e lista que encolheu)
@@ -950,4 +980,12 @@ sealed class FakeHttpHandler : HttpMessageHandler
             return 0;
         }
     }
+}
+
+/// <summary>IProgress síncrono (Progress&lt;T&gt; posta no contexto e chegaria fora de ordem no teste).</summary>
+sealed class ListProgress<T> : IProgress<T>
+{
+    private readonly object _lock = new();
+    public List<T> Items { get; } = new();
+    public void Report(T value) { lock (_lock) { Items.Add(value); } }
 }

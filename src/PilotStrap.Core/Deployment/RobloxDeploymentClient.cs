@@ -127,6 +127,16 @@ public sealed class RobloxDeploymentClient : IDisposable
         }
 
         int completed = 0;
+        var meter = new DownloadMeter(entries.Sum(e => e.PackedSize));
+        double Ratio(int done) => 0.08 + 0.88 * (meter.TotalBytes > 0 ? meter.Fraction : (double)done / entries.Count);
+        void ReportBytes()
+        {
+            if (progress is not null && meter.ShouldReport())
+            {
+                progress.Report((meter.Describe(), Ratio(Volatile.Read(ref completed))));
+            }
+        }
+
         using var downloadGate = new SemaphoreSlim(6);
         using var extractLock = new SemaphoreSlim(1, 1);
 
@@ -136,7 +146,7 @@ public sealed class RobloxDeploymentClient : IDisposable
             try
             {
                 var cacheZip = Path.Combine(env.DownloadsDirectory, $"{versionHash}-{entry.FileName}");
-                await EnsurePackageAsync(versionHash, entry, cacheZip, ct);
+                await EnsurePackageAsync(versionHash, entry, cacheZip, meter, ReportBytes, ct);
 
                 var relDir = PackageDirectoryMap.ResolveRelativeDirectory(entry.FileName) ?? string.Empty;
                 var targetDir = string.IsNullOrEmpty(relDir) ? versionDir : Path.Combine(versionDir, relDir);
@@ -152,8 +162,7 @@ public sealed class RobloxDeploymentClient : IDisposable
                 }
 
                 var done = Interlocked.Increment(ref completed);
-                var ratio = 0.08 + (0.88 * done / Math.Max(1, entries.Count));
-                progress?.Report(($"Baixado e extraído {entry.FileName} ({done}/{entries.Count})", ratio));
+                progress?.Report(($"{meter.Describe()} ({done}/{entries.Count} pacotes)", Ratio(done)));
             }
             finally
             {
@@ -182,12 +191,14 @@ public sealed class RobloxDeploymentClient : IDisposable
     }
 
     /// <summary>Garante o pacote no cache, íntegro (MD5). Tenta até <see cref="MaxPackageAttempts"/> vezes, trocando de espelho.</summary>
-    private async Task EnsurePackageAsync(string versionHash, PackageEntry entry, string cacheZip, CancellationToken ct)
+    private async Task EnsurePackageAsync(
+        string versionHash, PackageEntry entry, string cacheZip, DownloadMeter meter, Action onBytes, CancellationToken ct)
     {
         if (File.Exists(cacheZip))
         {
             if (await Md5MatchesAsync(cacheZip, entry.Md5Hash, ct))
             {
+                meter.Add(entry.PackedSize); // já estava no cache
                 return;
             }
 
@@ -206,11 +217,18 @@ public sealed class RobloxDeploymentClient : IDisposable
             }
 
             var mirror = order[attempt % order.Count];
+            long attemptBytes = 0;
             try
             {
-                await DownloadAsync($"{mirror}{versionHash}-{entry.FileName}", cacheZip, ct);
+                await DownloadAsync($"{mirror}{versionHash}-{entry.FileName}", cacheZip, n =>
+                {
+                    attemptBytes += n;
+                    meter.Add(n);
+                    onBytes();
+                }, ct);
                 if (await Md5MatchesAsync(cacheZip, entry.Md5Hash, ct))
                 {
+                    meter.Add(entry.PackedSize - attemptBytes); // acerta pelo tamanho do manifesto
                     return;
                 }
 
@@ -221,6 +239,8 @@ public sealed class RobloxDeploymentClient : IDisposable
             {
                 last = ex;
             }
+
+            meter.Add(-attemptBytes); // tentativa perdida: a barra volta o que essa tentativa tinha somado
         }
 
         throw new IOException($"Não foi possível baixar {entry.FileName} depois de {MaxPackageAttempts} tentativas.", last);
@@ -282,7 +302,7 @@ public sealed class RobloxDeploymentClient : IDisposable
         throw new IOException($"Não foi possível baixar {relativePath} de nenhum espelho do Roblox.", last);
     }
 
-    private async Task DownloadAsync(string url, string destinationZip, CancellationToken ct)
+    private async Task DownloadAsync(string url, string destinationZip, Action<long> onBytes, CancellationToken ct)
     {
         var partPath = destinationZip + ".part";
         try
@@ -313,6 +333,7 @@ public sealed class RobloxDeploymentClient : IDisposable
                     }
 
                     await file.WriteAsync(buffer.AsMemory(0, read), ct);
+                    onBytes(read);
                 }
             }
 
