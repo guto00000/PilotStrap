@@ -114,6 +114,7 @@ public partial class MainWindow : Window
         StatusText.Text = p.Status;
         LaunchProgress.Value = p.Progress;
         PercentText.Text = $"{Math.Round(p.Progress * 100)}%";
+        TaskbarProgress.Report(this, p.Progress);
     });
 
     private async Task<bool> PrepareClientAsync()

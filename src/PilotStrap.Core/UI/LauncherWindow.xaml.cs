@@ -29,6 +29,9 @@ public sealed class LauncherOptions
     /// <summary>Launch automático ao abrir (ex.: link "Jogar" do site / protocolo roblox-player:).</summary>
     public bool AutoLaunch { get; init; }
 
+    /// <summary>A edição continua rodando em segundo plano com o Roblox aberto (o Discord segue com a janela fechada).</summary>
+    public bool KeepsRunningInBackground { get; init; }
+
     /// <summary>Opcional: procura versão nova do app. Devolve (texto do aviso, link da release) ou null.</summary>
     public Func<Task<(string Text, string Url)?>>? CheckForUpdateAsync { get; init; }
     public string? AutoLaunchUri { get; init; }
@@ -137,6 +140,7 @@ public partial class LauncherWindow : Window
             StatusText.Text = p.Status;
             LaunchProgress.Value = p.Progress;
             PercentText.Text = $"{Math.Round(p.Progress * 100)}%";
+            TaskbarProgress.Report(this, p.Progress);
         });
 
         try
@@ -144,13 +148,17 @@ public partial class LauncherWindow : Window
             await _options.LaunchAsync(uri, progress);
             _launched = true;
             _launchedAtUtc = DateTimeOffset.UtcNow;
-            StatusText.Text = "Roblox aberto. O Discord mostra o PilotStrap e o jogo atual enquanto esta janela estiver aberta.";
+            TaskbarProgress.Clear(this);
+            StatusText.Text = _options.KeepsRunningInBackground
+                ? "Roblox aberto. Pode fechar esta janela: o Discord continua mostrando o jogo."
+                : "Roblox aberto. O Discord mostra o PilotStrap e o jogo enquanto esta janela estiver aberta.";
             LaunchTitle.Text = "Roblox em execução";
             LaunchSubtitle.Text = "Aguardando entrar em uma partida...";
             WindowState = WindowState.Minimized;
         }
         catch (Exception ex)
         {
+            TaskbarProgress.Error(this);
             StatusText.Text = $"Falha ao iniciar: {ex.Message}";
             LaunchTile.IsEnabled = true;
         }

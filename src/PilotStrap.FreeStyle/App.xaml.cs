@@ -155,6 +155,7 @@ public partial class App : Application
             OpenSettings = OpenSettings,
             Monitor = monitor,
             AutoLaunch = robloxUri is not null || LaunchArguments.HasFlag(e.Args, "--play"),
+            KeepsRunningInBackground = true,
             CheckForUpdateAsync = async () =>
                 await new FreeStyleUpdateChecker(env).CheckAsync() is { } update
                     ? ($"Atualizar para v{update.Version}", update.ReleaseUrl)

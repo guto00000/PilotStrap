@@ -1003,6 +1003,15 @@ try
         Assert(!PilotStrap.Core.UI.SettingsSearch.Search(srch, "   ").Any() && !PilotStrap.Core.UI.SettingsSearch.Search(srch, "xyzzy").Any(), "Busca vazia ou sem resultado não quebra.");
     }
 
+    // 34. Progresso na barra de tarefas: normal durante o preparo, some em 100%, valores fora da faixa cortados
+    {
+        var tbN = System.Windows.Shell.TaskbarItemProgressState.Normal;
+        var tbNone = System.Windows.Shell.TaskbarItemProgressState.None;
+        Assert(PilotStrap.Core.UI.TaskbarProgress.Map(0.42) == (tbN, 0.42), "42% aparece na barra de tarefas.");
+        Assert(PilotStrap.Core.UI.TaskbarProgress.Map(1.0).State == tbNone && PilotStrap.Core.UI.TaskbarProgress.Map(double.NaN).State == tbNone, "100% (ou NaN) limpa o ícone.");
+        Assert(PilotStrap.Core.UI.TaskbarProgress.Map(-0.5) == (tbN, 0.0), "Valor negativo é cortado em 0.");
+    }
+
     // 17. Metadados de versão dos executáveis (estúdio dead pilot e versão de cada edição)
     foreach (var (asm, expectedVersion, studio) in new[]
              {
