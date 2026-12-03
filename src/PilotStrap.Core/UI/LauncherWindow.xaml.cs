@@ -13,6 +13,13 @@ public sealed class LauncherOptions
 {
     public required string WindowTitle { get; init; }
     public required string EditionLabel { get; init; }
+
+    /// <summary>Sigla curta na faixa lateral (LG, FS).</summary>
+    public string EditionCode { get; init; } = "PS";
+
+    /// <summary>Linhas do checklist pré-voo (rótulo, valor). Lido ao abrir a janela; deve ser barato.</summary>
+    public Func<IReadOnlyList<(string Label, string Value)>>? Checklist { get; init; }
+
     public string? WatermarkText { get; init; }
     public string? IconPackUri { get; init; }
     public required string IsolatedFolder { get; init; }
@@ -29,7 +36,13 @@ public sealed class LauncherOptions
     /// <summary>Launch automático ao abrir (ex.: link "Jogar" do site / protocolo roblox-player:).</summary>
     public bool AutoLaunch { get; init; }
 
-    /// <summary>A edição continua rodando em segundo plano com o Roblox aberto (o Discord segue com a janela fechada).</summary>
+    /// <summary>
+    /// Algum recurso ligado precisa do app aberto com o Roblox rodando (Discord, DLDSR...)? Se não, a janela fecha
+    /// logo depois de abrir o Roblox e o app sai: zero processo do PilotStrap durante o jogo.
+    /// </summary>
+    public Func<bool> NeedsBackgroundAfterLaunch { get; init; } = () => false;
+
+    /// <summary>Com o app em segundo plano, fechar a janela não encerra (o processo segue até o Roblox fechar).</summary>
     public bool KeepsRunningInBackground { get; init; }
 
     /// <summary>Opcional: procura versão nova do app. Devolve (texto do aviso, link da release) ou null.</summary>
@@ -52,8 +65,10 @@ public partial class LauncherWindow : Window
 
         Title = options.WindowTitle;
         EditionText.Text = options.EditionLabel;
+        EditionCodeText.Text = options.EditionCode;
         var version = Assembly.GetEntryAssembly()?.GetName().Version;
-        VersionText.Text = version is null ? "PilotStrap" : $"Versão {version.Major}.{version.Minor}.{version.Build}";
+        VersionText.Text = version is null ? "" : $"v{version.Major}.{version.Minor}.{version.Build}";
+        ChecklistList.ItemsSource = (options.Checklist?.Invoke() ?? []).Select(r => new { r.Label, r.Value }).ToList();
 
         if (!string.IsNullOrWhiteSpace(options.IconPackUri))
         {
@@ -149,6 +164,12 @@ public partial class LauncherWindow : Window
             _launched = true;
             _launchedAtUtc = DateTimeOffset.UtcNow;
             TaskbarProgress.Clear(this);
+            if (!_options.NeedsBackgroundAfterLaunch())
+            {
+                Close();
+                return;
+            }
+
             StatusText.Text = _options.KeepsRunningInBackground
                 ? "Roblox aberto. Pode fechar esta janela: o Discord continua mostrando o jogo."
                 : "Roblox aberto. O Discord mostra o PilotStrap e o jogo enquanto esta janela estiver aberta.";
@@ -188,8 +209,8 @@ public partial class LauncherWindow : Window
             {
                 if (!running && session is null)
                 {
-                    LaunchTitle.Text = "Iniciar o Roblox";
-                    LaunchSubtitle.Text = "Verifica a versão, aplica suas configurações e abre o jogo.";
+                    LaunchTitle.Text = "Jogar";
+                    LaunchSubtitle.Text = "Confere a versão, aplica as flags e abre o Roblox.";
                 }
 
                 return;

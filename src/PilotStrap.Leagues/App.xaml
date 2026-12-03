@@ -1,13 +1,9 @@
 <Application x:Class="PilotStrap.Leagues.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <!-- Base Fluent (WPF-UI, MIT): toggles, combos, campos, scrollbars e tooltips -->
-                <ui:ThemesDictionary Theme="Dark" />
-                <ui:ControlsDictionary />
                 <!-- Paleta da edição + estilos do PilotStrap por cima -->
                 <ResourceDictionary Source="pack://application:,,,/PilotStrap.Core;component/UI/LeaguesTheme.xaml" />
                 <ResourceDictionary Source="pack://application:,,,/PilotStrap.Core;component/UI/PilotControls.xaml" />

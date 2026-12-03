@@ -19,5 +19,8 @@ public sealed class LauncherConfig
 
     /// <summary>Mostrar qual jogo está aberto no Discord (padrão: sim). Desligado: só "Roblox", sem ícone nem botões.</summary>
     public bool DiscordShowGame { get; set; } = true;
+    /// <summary>FreeStyle: apaga logs do Roblox com mais de N dias ao abrir o jogo (0 = nunca). A Leagues ignora.</summary>
+    public int RobloxLogRetentionDays { get; set; }
+
     public Dictionary<string, string> UserCustomFlags { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }

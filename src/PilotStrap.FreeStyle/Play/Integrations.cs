@@ -132,6 +132,18 @@ public sealed class IntegrationRunner
 
     public IntegrationRunner(IsolatedEnvironment env) => _env = env;
 
+    /// <summary>Há programa para fechar junto com o Roblox (o app precisa seguir aberto para isso).</summary>
+    public bool HasPendingClose
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _toClose.Count > 0;
+            }
+        }
+    }
+
     /// <summary>Quais abrir: as válidas que não estão rodando agora (<paramref name="isRunning"/> recebe o caminho).</summary>
     public static IReadOnlyList<IntegrationApp> PlanStart(IEnumerable<IntegrationApp> apps, Func<string, bool> isRunning) =>
         apps.Where(a => IntegrationStore.Validate(a.Path) is null && !isRunning(a.Path)).ToList();

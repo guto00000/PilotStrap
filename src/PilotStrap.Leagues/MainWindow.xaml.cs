@@ -44,12 +44,12 @@ public partial class MainWindow : Window
         PilotWindowChrome.Attach(this, RootGrid, MinButton, MaxButton, CloseButton);
         _nav = new SettingsNavigation(this, new[]
         {
-            ("home", NavHome), ("graphics", NavGraphics), ("flags", NavFlags), ("discord", NavDiscord), ("audit", NavAudit)
+            ("home", NavHome), ("flags", NavFlags), ("visual", NavVisual), ("graphics", NavGraphics)
         }, System.IO.Path.Combine(env.ConfigDirectory, "ui-state.json"), ApplyNavigation);
         Search = new SettingsSearch(this, SearchHost, new (string, RadioButton, FrameworkElement)[]
         {
-            ("home", NavHome, SectionHome), ("graphics", NavGraphics, SectionGraphics), ("flags", NavFlags, SectionFlags),
-            ("discord", NavDiscord, SectionDiscord), ("audit", NavAudit, SectionAudit)
+            ("home", NavHome, SectionHome), ("discord", NavHome, SectionDiscord), ("audit", NavHome, SectionAudit),
+            ("flags", NavFlags, SectionFlags), ("visual", NavVisual, SectionVisual), ("graphics", NavGraphics, SectionGraphics)
         }, ApplyNavigation);
 
         DiscordRpcCheck.IsChecked = _config.EnableDiscordRichPresence;
@@ -65,9 +65,10 @@ public partial class MainWindow : Window
 
         _monitor.SessionUpdated += OnMonitorSessionUpdated;
         _monitor.HistoryChanged += OnMonitorHistoryChanged;
+        _ = _monitor.RefreshHistoryAsync();
     }
 
-    /// <summary>Abre direto numa página ("home", "graphics", "flags", "discord", "audit").</summary>
+    /// <summary>Abre direto numa aba ("home", "flags", "visual", "graphics"; "discord"/"audit" ficam na Geral).</summary>
     public void NavigateTo(string? page)
     {
         page ??= _nav.LastPageKey;
@@ -75,8 +76,7 @@ public partial class MainWindow : Window
         {
             "graphics" => NavGraphics,
             "flags" => NavFlags,
-            "discord" => NavDiscord,
-            "audit" => NavAudit,
+            "visual" => NavVisual,
             _ => NavHome
         };
 
@@ -280,21 +280,13 @@ public partial class MainWindow : Window
 
     private void ApplyNavigation(RadioButton selected)
     {
-        SectionHome.Visibility = NavHome.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        SectionGraphics.Visibility = NavGraphics.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        SectionFlags.Visibility = NavFlags.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        SectionDiscord.Visibility = NavDiscord.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        SectionAudit.Visibility = NavAudit.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        static Visibility Show(RadioButton tab) => tab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
 
-        if (selected.Content is string title)
-        {
-            PageTitleText.Text = title;
-        }
-
-        if (selected.Tag is string glyph)
-        {
-            PageIconText.Text = glyph;
-        }
+        // Geral = Início + Discord + Auditoria, uma seção embaixo da outra.
+        SectionHome.Visibility = SectionDiscord.Visibility = SectionAudit.Visibility = Show(NavHome);
+        SectionFlags.Visibility = Show(NavFlags);
+        SectionVisual.Visibility = Show(NavVisual);
+        SectionGraphics.Visibility = Show(NavGraphics);
 
         _nav?.Remember(selected);
     }

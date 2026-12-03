@@ -31,6 +31,81 @@ public static partial class RobloxActivityWatcher
 
     private const string PlayerProcessName = "RobloxPlayerBeta";
 
+    private static readonly LogTail Tail = new();
+
+    /// <summary>
+    /// Lê o log do Roblox só a partir do último ponto lido (o log cresce a partida inteira; reler tudo a cada
+    /// 5 s gastava disco e CPU durante o jogo). Mesmo resultado de <see cref="ParseLog"/> sobre o arquivo todo.
+    /// </summary>
+    public sealed class LogTail
+    {
+        private string? _path;
+        private long _offset;
+        private System.Text.Decoder _decoder = System.Text.Encoding.UTF8.GetDecoder();
+        private string _partialLine = string.Empty;
+        private ServerSessionInfo? _session;
+        private bool _left;
+
+        public ServerSessionInfo? Read(string path, DateTimeOffset fallbackStartUtc)
+        {
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (!string.Equals(path, _path, StringComparison.OrdinalIgnoreCase) || fs.Length < _offset)
+            {
+                _path = path; // log novo (ou truncado): recomeça do zero
+                _offset = 0;
+                _decoder = System.Text.Encoding.UTF8.GetDecoder();
+                _partialLine = string.Empty;
+                _session = null;
+                _left = false;
+            }
+
+            fs.Seek(_offset, SeekOrigin.Begin);
+            var bytes = new byte[64 * 1024];
+            var chars = new char[System.Text.Encoding.UTF8.GetMaxCharCount(bytes.Length)];
+            int read;
+            while ((read = fs.Read(bytes, 0, bytes.Length)) > 0)
+            {
+                _offset += read;
+                var text = _partialLine + new string(chars, 0, _decoder.GetChars(bytes, 0, read, chars, 0));
+                int lastNewline = text.LastIndexOf('\n');
+                _partialLine = text[(lastNewline + 1)..]; // linha incompleta espera o resto
+                foreach (var line in text.AsSpan(0, lastNewline + 1).EnumerateLines())
+                {
+                    ProcessLine(line.ToString(), path, fallbackStartUtc);
+                }
+            }
+
+            return _left ? null : _session;
+        }
+
+        private void ProcessLine(string line, string path, DateTimeOffset fallbackStartUtc)
+        {
+            var join = JoinRegex().Match(line);
+            if (join.Success)
+            {
+                _session = new ServerSessionInfo(join.Groups["place"].Value, join.Groups["job"].Value,
+                    string.IsNullOrEmpty(join.Groups["ip"].Value) ? "N/A" : join.Groups["ip"].Value, path,
+                    ParseLineTimestamp(line, join.Index) ?? fallbackStartUtc);
+                _left = false;
+                return;
+            }
+
+            if (_session is null || _left)
+            {
+                return;
+            }
+
+            if (DisconnectMarkers.Any(m => line.Contains(m, StringComparison.Ordinal)))
+            {
+                _left = true;
+            }
+            else if (ServerIpRegex().Match(line) is { Success: true } udmux)
+            {
+                _session = _session with { ServerIp = udmux.Groups["ip"].Value };
+            }
+        }
+    }
+
     public static ServerSessionInfo? TryReadLatestSession()
     {
         // Só existe "jogo atual" enquanto o cliente está aberto; sem isso o último log
@@ -63,10 +138,10 @@ public static partial class RobloxActivityWatcher
 
         try
         {
-            using var fs = new FileStream(latestLog.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var reader = new StreamReader(fs);
-            var content = reader.ReadToEnd();
-            return ParseLog(content, latestLog.FullName, new DateTimeOffset(latestLog.CreationTimeUtc, TimeSpan.Zero));
+            lock (Tail)
+            {
+                return Tail.Read(latestLog.FullName, new DateTimeOffset(latestLog.CreationTimeUtc, TimeSpan.Zero));
+            }
         }
         catch (IOException)
         {

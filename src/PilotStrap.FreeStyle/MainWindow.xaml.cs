@@ -83,14 +83,13 @@ public partial class MainWindow : Window
         PilotWindowChrome.Attach(this, RootGrid, MinButton, MaxButton, CloseButton);
         _nav = new SettingsNavigation(this, new[]
         {
-            ("home", NavHome), ("graphics", NavGraphics), ("flags", NavFlags), ("reshade", NavReShade),
-            ("rtx", NavRtx), ("discord", NavDiscord), ("audit", NavAudit)
+            ("home", NavHome), ("flags", NavFlags), ("reshade", NavReShade), ("graphics", NavGraphics)
         }, System.IO.Path.Combine(env.ConfigDirectory, "ui-state.json"), ApplyNavigation);
         Search = new SettingsSearch(this, SearchHost, new (string, RadioButton, FrameworkElement)[]
         {
-            ("home", NavHome, SectionHome), ("graphics", NavGraphics, SectionGraphics), ("flags", NavFlags, SectionFlags),
-            ("reshade", NavReShade, SectionReShade), ("rtx", NavRtx, SectionRtx), ("discord", NavDiscord, SectionDiscord),
-            ("audit", NavAudit, SectionAudit)
+            ("home", NavHome, SectionHome), ("discord", NavHome, SectionDiscord), ("audit", NavHome, SectionAudit),
+            ("flags", NavFlags, SectionFlags), ("reshade", NavReShade, SectionReShade), ("rtx", NavReShade, SectionRtx),
+            ("graphics", NavGraphics, SectionGraphics)
         }, ApplyNavigation);
 
         DiscordRpcCheck.IsChecked = _config.EnableDiscordRichPresence;
@@ -98,6 +97,7 @@ public partial class MainWindow : Window
         DiscordJoinButtonCheck.IsChecked = _config.DiscordShowJoinButton;
         DiscordJoinButtonCheck.IsEnabled = _config.DiscordShowGame;
         SyncGbsCheck.IsChecked = _config.SyncGlobalBasicSettingsFps;
+        CleanLogsCheck.IsChecked = _config.RobloxLogRetentionDays > 0;
         GraySkyCheck.IsChecked = _config.UserCustomFlags.TryGetValue("FFlagDebugSkyGray", out var val)
                                  && string.Equals(val, "True", StringComparison.OrdinalIgnoreCase);
         DiscordAppIdBox.Text = _config.DiscordApplicationId ?? string.Empty;
@@ -113,9 +113,10 @@ public partial class MainWindow : Window
 
         _monitor.SessionUpdated += OnMonitorSessionUpdated;
         _monitor.HistoryChanged += OnMonitorHistoryChanged;
+        _ = _monitor.RefreshHistoryAsync();
     }
 
-    /// <summary>Abre direto numa página ("home", "graphics", "flags", "reshade", "discord", "audit").</summary>
+    /// <summary>Abre direto numa aba ("home", "flags", "reshade"/"rtx" = Visual e mods, "graphics" = Otimização; "discord"/"audit" ficam na Geral).</summary>
     public void NavigateTo(string? page)
     {
         page ??= _nav.LastPageKey;
@@ -123,10 +124,7 @@ public partial class MainWindow : Window
         {
             "graphics" => NavGraphics,
             "flags" => NavFlags,
-            "reshade" => NavReShade,
-            "rtx" => NavRtx,
-            "discord" => NavDiscord,
-            "audit" => NavAudit,
+            "reshade" or "rtx" => NavReShade,
             _ => NavHome
         };
 
@@ -503,23 +501,13 @@ public partial class MainWindow : Window
 
     private void ApplyNavigation(RadioButton selected)
     {
-        SectionHome.Visibility = NavHome.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        SectionGraphics.Visibility = NavGraphics.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        SectionFlags.Visibility = NavFlags.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        SectionReShade.Visibility = NavReShade.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        SectionRtx.Visibility = NavRtx.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        SectionDiscord.Visibility = NavDiscord.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        SectionAudit.Visibility = NavAudit.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        static Visibility Show(RadioButton tab) => tab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
 
-        if (selected.Content is string title)
-        {
-            PageTitleText.Text = title;
-        }
-
-        if (selected.Tag is string glyph)
-        {
-            PageIconText.Text = glyph;
-        }
+        // Geral = Início + Discord + Sobre; Visual e mods = ReShade + RTX; seções uma embaixo da outra.
+        SectionHome.Visibility = SectionDiscord.Visibility = SectionAudit.Visibility = Show(NavHome);
+        SectionFlags.Visibility = Show(NavFlags);
+        SectionReShade.Visibility = SectionRtx.Visibility = Show(NavReShade);
+        SectionGraphics.Visibility = Show(NavGraphics);
 
         _nav?.Remember(selected);
     }
@@ -538,13 +526,13 @@ public partial class MainWindow : Window
     /// <summary>Salva e aplica. Com arquivo travado (antivírus, Roblox aberto) mostra o aviso e devolve false, sem fechar o app.</summary>
     private bool SaveAndApply(bool announce = true)
     {
-        var old = (_config.EnableDiscordRichPresence, _config.SyncGlobalBasicSettingsFps, _config.DiscordShowGame, _config.DiscordShowJoinButton);
+        var old = (_config.EnableDiscordRichPresence, _config.SyncGlobalBasicSettingsFps, _config.DiscordShowGame, _config.DiscordShowJoinButton, _config.RobloxLogRetentionDays);
         if (SaveAndApplyCore(announce))
         {
             return true;
         }
 
-        (_config.EnableDiscordRichPresence, _config.SyncGlobalBasicSettingsFps, _config.DiscordShowGame, _config.DiscordShowJoinButton) = old;
+        (_config.EnableDiscordRichPresence, _config.SyncGlobalBasicSettingsFps, _config.DiscordShowGame, _config.DiscordShowJoinButton, _config.RobloxLogRetentionDays) = old;
         _restoringSwitches = true;
         try
         {
@@ -553,6 +541,7 @@ public partial class MainWindow : Window
             DiscordShowGameCheck.IsChecked = old.Item3;
             DiscordJoinButtonCheck.IsChecked = old.Item4;
             DiscordJoinButtonCheck.IsEnabled = old.Item3;
+            CleanLogsCheck.IsChecked = old.Item5 > 0;
         }
         finally
         {
@@ -571,6 +560,7 @@ public partial class MainWindow : Window
         _config.DiscordShowJoinButton = DiscordJoinButtonCheck.IsChecked == true;
         DiscordJoinButtonCheck.IsEnabled = _config.DiscordShowGame;
         _config.SyncGlobalBasicSettingsFps = SyncGbsCheck.IsChecked == true;
+        _config.RobloxLogRetentionDays = CleanLogsCheck.IsChecked == true ? 7 : 0;
         ClientAppSettingsManager.SaveConfig(_env, _config);
         _policy.SanitizeAndPersist(_env, _config);
         RefreshUiState();

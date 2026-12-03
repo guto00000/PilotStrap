@@ -1,7 +1,6 @@
 <Window x:Class="PilotStrap.FreeStyle.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         Title="PilotStrap — FREESTYLE EDITION"
         Icon="pack://application:,,,/Assets/freestyle.ico"
         Width="1200"
@@ -52,7 +51,7 @@
                 <Border Grid.Column="2" Style="{StaticResource PilotEditionBadgeStyle}" Padding="10,4" Margin="0,0,12,0">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xEC4A;" Style="{StaticResource PilotIconText}" FontSize="11" Foreground="{StaticResource EditionBadgeTextBrush}" Margin="0,0,7,0" />
-                        <TextBlock Text="FREESTYLE • UNLOCKED 300+ FPS" Foreground="{StaticResource EditionBadgeTextBrush}" FontWeight="Bold" FontSize="10.5" VerticalAlignment="Center" />
+                        <TextBlock Text="LIVRE · 300+ FPS" Foreground="{StaticResource EditionBadgeTextBrush}" FontFamily="Cascadia Mono, Consolas" FontSize="11" VerticalAlignment="Center" />
                     </StackPanel>
                 </Border>
 
@@ -74,54 +73,29 @@
 
         <!-- ===================== Corpo ===================== -->
         <Grid Grid.Row="2">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="240" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-
-            <!-- Menu lateral -->
-            <Border Grid.Column="0" Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,1,0" Padding="10,6,10,14">
-                <DockPanel LastChildFill="False">
-                    <StackPanel DockPanel.Dock="Top">
-                        <ContentControl x:Name="SearchHost" Focusable="False" />
-                        <TextBlock Text="Principal" Style="{StaticResource PilotNavGroupHeaderText}" />
-                        <RadioButton x:Name="NavHome" Content="Início" Tag="&#xE80F;" GroupName="MainNav" IsChecked="True" Checked="OnNavChanged" Style="{StaticResource PilotSidebarNavStyle}" />
-
-                        <TextBlock Text="Configuração" Style="{StaticResource PilotNavGroupHeaderText}" />
-                        <RadioButton x:Name="NavGraphics" Content="Gráficos &amp; 300+ FPS" Tag="&#xE7F4;" GroupName="MainNav" Checked="OnNavChanged" Style="{StaticResource PilotSidebarNavStyle}" />
-                        <RadioButton x:Name="NavFlags" Content="Avançado (FastFlags)" Tag="&#xE943;" GroupName="MainNav" Checked="OnNavChanged" Style="{StaticResource PilotSidebarNavStyle}" />
-                        <RadioButton x:Name="NavReShade" Content="ReShade &amp; Shaders" Tag="&#xE790;" GroupName="MainNav" Checked="OnNavChanged" Style="{StaticResource PilotSidebarNavStyle}" />
-                        <RadioButton x:Name="NavRtx" Content="RTX da NVIDIA" Tag="&#xE945;" GroupName="MainNav" Checked="OnNavChanged" Style="{StaticResource PilotSidebarNavStyle}" />
-                        <RadioButton x:Name="NavDiscord" Content="Discord &amp; Integrações" Tag="&#xE8BD;" GroupName="MainNav" Checked="OnNavChanged" Style="{StaticResource PilotSidebarNavStyle}" />
-                    </StackPanel>
-
-                    <StackPanel DockPanel.Dock="Bottom">
-                        <Border Style="{StaticResource PilotEditionBadgeStyle}" Padding="12,10" Margin="0,0,0,10">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="&#xEC4A;" Style="{StaticResource PilotIconText}" FontSize="16" Foreground="{StaticResource EditionBadgeTextBrush}" Margin="0,0,10,0" />
-                                <StackPanel Grid.Column="1">
-                                    <TextBlock Text="UNLOCKED 300+ HZ" FontSize="11" FontWeight="Bold" Foreground="{StaticResource EditionBadgeTextBrush}" />
-                                    <TextBlock Text="Uso exclusivo casual e treino" FontSize="10.5" Foreground="{StaticResource EditionBadgeSubTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </Grid>
-                        </Border>
-                        <Border Height="1" Background="{StaticResource BorderSubtleBrush}" Margin="4,0,4,8" />
-                        <RadioButton x:Name="NavAudit" Content="Sobre a FreeStyle" Tag="&#xE946;" GroupName="MainNav" Checked="OnNavChanged" Style="{StaticResource PilotSidebarNavStyle}" />
-                    </StackPanel>
-                </DockPanel>
-            </Border>
-
-            <!-- Área principal -->
-            <Grid Grid.Column="1">
+            <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
+
+                <!-- Abas no topo (sem barra lateral) -->
+                <Border Grid.Row="0" Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="14,0,16,0">
+                    <Grid Height="46">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="NavHome" Content="Geral" GroupName="MainNav" IsChecked="True" Checked="OnNavChanged" Style="{StaticResource PilotTopTabStyle}" />
+                            <RadioButton x:Name="NavFlags" Content="FFlags" GroupName="MainNav" Checked="OnNavChanged" Style="{StaticResource PilotTopTabStyle}" />
+                            <RadioButton x:Name="NavReShade" Content="Visual e mods" GroupName="MainNav" Checked="OnNavChanged" Style="{StaticResource PilotTopTabStyle}" />
+                            <RadioButton x:Name="NavGraphics" Content="Otimização" GroupName="MainNav" Checked="OnNavChanged" Style="{StaticResource PilotTopTabStyle}" />
+                        </StackPanel>
+                        <ContentControl x:Name="SearchHost" Grid.Column="1" Width="240" VerticalAlignment="Center" Focusable="False" />
+                    </Grid>
+                </Border>
 
                 <!-- Marca d'água diagonal permanente: ATRÁS do conteúdo (ZIndex 0); aparece de leve
                      pelos cards translúcidos e nos espaços entre eles, sem cobrir o texto. -->
@@ -140,17 +114,9 @@
                     </TextBlock>
                 </Viewbox>
 
-                <!-- Título da página -->
-                <StackPanel Grid.Row="0" Panel.ZIndex="1" Orientation="Horizontal" Margin="30,20,30,16">
-                    <TextBlock x:Name="PageIconText" Text="&#xE80F;" Style="{StaticResource PilotIconText}" FontSize="22" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,2,12,0" />
+                <ScrollViewer Grid.Row="1" Panel.ZIndex="1" VerticalScrollBarVisibility="Auto" Padding="30,24,22,8">
+                    <!-- Pilha: uma aba mostra várias seções uma embaixo da outra -->
                     <StackPanel>
-                        <TextBlock x:Name="PageTitleText" Text="Início" Style="{StaticResource PilotPageTitleText}" />
-                        <TextBlock Text="dead pilot • Edição Livre para Treinos e Monitores 300Hz+" Style="{StaticResource PilotPageSubtitleText}" />
-                    </StackPanel>
-                </StackPanel>
-
-                <ScrollViewer Grid.Row="1" Panel.ZIndex="1" VerticalScrollBarVisibility="Auto" Padding="30,0,22,8">
-                    <Grid>
                         <!-- ========== Início ========== -->
                         <StackPanel x:Name="SectionHome" Visibility="Visible">
                             <!-- Aviso de versão nova (só aparece quando há release freestyle-v* mais nova no GitHub) -->
@@ -333,10 +299,31 @@
                                                 <TextBlock Text="Usar o mesmo limite no menu do Roblox" Style="{StaticResource PilotSettingTitleText}" />
                                                 <TextBlock Text="Recomendado. Se o limite do menu do Roblox for diferente do PilotStrap, o FPS fica pulando (ex.: entre 240 e 999)." Style="{StaticResource PilotSettingDescText}" />
                                             </StackPanel>
-                                            <ui:ToggleSwitch x:Name="SyncGbsCheck" Grid.Column="2" Checked="OnConfigSwitchChanged" Unchecked="OnConfigSwitchChanged" />
+                                            <CheckBox x:Name="SyncGbsCheck" Grid.Column="2" Checked="OnConfigSwitchChanged" Unchecked="OnConfigSwitchChanged" />
                                         </Grid>
                                     </Border>
                                 </StackPanel>
+                            </Border>
+
+                            <TextBlock Text="Limpeza" Style="{StaticResource PilotSectionHeaderText}" />
+                            <Border Style="{StaticResource PilotSettingsGroupStyle}" Margin="0,0,0,24">
+                                <Border Style="{StaticResource PilotSettingRowLastStyle}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Style="{StaticResource PilotRowIconBoxStyle}">
+                                            <TextBlock Text="&#xE74D;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                            <TextBlock Text="Apagar logs do Roblox com mais de 7 dias" Style="{StaticResource PilotSettingTitleText}" />
+                                            <TextBlock Text="Os logs acumulam centenas de MB. Roda ao clicar em Jogar; o log da partida aberta nunca é apagado. Não use se a sua liga pede logs no PC check." Style="{StaticResource PilotSettingDescText}" />
+                                        </StackPanel>
+                                        <CheckBox x:Name="CleanLogsCheck" Grid.Column="2" Checked="OnConfigSwitchChanged" Unchecked="OnConfigSwitchChanged" />
+                                    </Grid>
+                                </Border>
                             </Border>
 
                             <TextBlock Text="Visual do jogo" Style="{StaticResource PilotSectionHeaderText}" />
@@ -413,7 +400,7 @@
                                             <TextBlock Text="Céu cinza neutro" Style="{StaticResource PilotSettingTitleText}" />
                                             <TextBlock Text="Troca o céu dos jogos por um cinza liso, sem nuvens nem sol." Style="{StaticResource PilotSettingDescText}" />
                                         </StackPanel>
-                                        <ui:ToggleSwitch x:Name="GraySkyCheck" Grid.Column="2" Checked="OnExtraVisualChanged" Unchecked="OnExtraVisualChanged" />
+                                        <CheckBox x:Name="GraySkyCheck" Grid.Column="2" Checked="OnExtraVisualChanged" Unchecked="OnExtraVisualChanged" />
                                     </Grid>
                                 </Border>
                             </Border>
@@ -622,7 +609,7 @@
                                                 <TextBlock Text="Ativar ReShade (overlay, sem injetar)" Style="{StaticResource PilotSettingTitleText}" />
                                                 <TextBlock Text="Um app separado captura a janela do Roblox e desenha com os efeitos por cima. Nada entra no jogo. Só trabalha com o Roblox em foco, para poupar FPS. Use o Roblox em tela cheia ou janela." Style="{StaticResource PilotSettingDescText}" />
                                             </StackPanel>
-                                            <ui:ToggleSwitch x:Name="ReShadeEnabledCheck" Grid.Column="2" Checked="OnReShadeEnabledChanged" Unchecked="OnReShadeEnabledChanged" />
+                                            <CheckBox x:Name="ReShadeEnabledCheck" Grid.Column="2" Checked="OnReShadeEnabledChanged" Unchecked="OnReShadeEnabledChanged" />
                                         </Grid>
                                     </Border>
 
@@ -768,7 +755,7 @@
                                                 <TextBlock Text="Trocar a resolução enquanto o Roblox estiver aberto" Style="{StaticResource PilotSettingTitleText}" />
                                                 <TextBlock Text="O Windows muda para a resolução DLDSR só durante o jogo e volta sozinho quando o Roblox fecha. Custa FPS, mas a imagem fica bem mais nítida." Style="{StaticResource PilotSettingDescText}" />
                                             </StackPanel>
-                                            <ui:ToggleSwitch x:Name="DldsrToggle" Grid.Column="2" Checked="OnDldsrToggleChanged" Unchecked="OnDldsrToggleChanged" />
+                                            <CheckBox x:Name="DldsrToggle" Grid.Column="2" Checked="OnDldsrToggleChanged" Unchecked="OnDldsrToggleChanged" />
                                         </Grid>
                                     </Border>
                                     <Border Style="{StaticResource PilotSettingRowLastStyle}">
@@ -898,7 +885,7 @@
                                                     <TextBlock Text="Mostrar o strap e o jogo no Discord" Style="{StaticResource PilotSettingTitleText}" />
                                                     <TextBlock Text="Jogo atual, criador, ícone, tag da edição e botões (Entrar no Servidor / Página do Jogo)." Style="{StaticResource PilotSettingDescText}" />
                                                 </StackPanel>
-                                                <ui:ToggleSwitch x:Name="DiscordRpcCheck" Grid.Column="2" Checked="OnConfigSwitchChanged" Unchecked="OnConfigSwitchChanged" />
+                                                <CheckBox x:Name="DiscordRpcCheck" Grid.Column="2" Checked="OnConfigSwitchChanged" Unchecked="OnConfigSwitchChanged" />
                                             </Grid>
                                         </Border>
                                         <Border Style="{StaticResource PilotSettingRowStyle}">
@@ -915,7 +902,7 @@
                                                     <TextBlock Text="Mostrar qual jogo está aberto" Style="{StaticResource PilotSettingTitleText}" />
                                                     <TextBlock Text="Desligado: aparece só &quot;Jogando Roblox&quot;, sem nome, ícone nem botões." Style="{StaticResource PilotSettingDescText}" />
                                                 </StackPanel>
-                                                <ui:ToggleSwitch x:Name="DiscordShowGameCheck" Grid.Column="2" Checked="OnConfigSwitchChanged" Unchecked="OnConfigSwitchChanged" />
+                                                <CheckBox x:Name="DiscordShowGameCheck" Grid.Column="2" Checked="OnConfigSwitchChanged" Unchecked="OnConfigSwitchChanged" />
                                             </Grid>
                                         </Border>
                                         <Border Style="{StaticResource PilotSettingRowStyle}">
@@ -932,7 +919,7 @@
                                                     <TextBlock Text="Botão &quot;Entrar no Servidor&quot;" Style="{StaticResource PilotSettingTitleText}" />
                                                     <TextBlock Text="Deixa amigos entrarem no mesmo servidor pelo seu perfil. Desligue para jogar sem visitas." Style="{StaticResource PilotSettingDescText}" />
                                                 </StackPanel>
-                                                <ui:ToggleSwitch x:Name="DiscordJoinButtonCheck" Grid.Column="2" Checked="OnConfigSwitchChanged" Unchecked="OnConfigSwitchChanged" />
+                                                <CheckBox x:Name="DiscordJoinButtonCheck" Grid.Column="2" Checked="OnConfigSwitchChanged" Unchecked="OnConfigSwitchChanged" />
                                             </Grid>
                                         </Border>
                                         <Border Style="{StaticResource PilotSettingRowStyle}">
@@ -1169,7 +1156,7 @@
                                 </StackPanel>
                             </Border>
                         </StackPanel>
-                    </Grid>
+                    </StackPanel>
                 </ScrollViewer>
 
                 <!-- Barra inferior: preparo + launch -->

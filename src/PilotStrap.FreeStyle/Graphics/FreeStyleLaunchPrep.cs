@@ -42,6 +42,12 @@ public sealed class FreeStyleLaunchPrep
     {
         await _reshade.PreLaunchAsync(versionDirectory, ct);
 
+        if (_config.RobloxLogRetentionDays > 0)
+        {
+            PilotStrap.Core.Telemetry.RobloxLogCleaner.DeleteOlderThan(PilotStrap.Core.Telemetry.RobloxLogCleaner.DefaultLogsDirectory,
+                TimeSpan.FromDays(_config.RobloxLogRetentionDays), DateTime.UtcNow);
+        }
+
         // Programas que o jogador pediu para abrir junto (página Discord & Integrações).
         _integrations?.StartAll();
 
