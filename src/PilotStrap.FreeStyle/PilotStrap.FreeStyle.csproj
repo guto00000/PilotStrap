@@ -21,7 +21,7 @@
     <Description>PilotStrap FreeStyle - Roblox Bootstrapper</Description>
     <Authors>Augusto (dead pilot)</Authors>
     <Copyright>Copyright © 2026 dead pilot</Copyright>
-    <Version>1.7.0</Version>
+    <Version>1.8.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets\freestyle.ico" />
