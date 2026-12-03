@@ -255,6 +255,44 @@ try
     Assert(RobloxActivityWatcher.ParseLog("sem nada relevante", "mock.log", DateTimeOffset.UnixEpoch) is null,
         "Log sem entrada em jogo não deve gerar sessão.");
 
+    // 11b. Leitura incremental do log: mesmo resultado do ParseLog, lendo só o que foi acrescentado
+    var tailPath = Path.Combine(tempBase, "tail.log");
+    var tail = new RobloxActivityWatcher.LogTail();
+    var half = joinLog.Length / 2; // corta no meio da linha de entrada
+    File.WriteAllText(tailPath, joinLog[..half]);
+    Assert(tail.Read(tailPath, DateTimeOffset.UnixEpoch) is null, "Linha de entrada incompleta ainda não vira sessão.");
+    File.AppendAllText(tailPath, joinLog[half..]);
+    Assert(tail.Read(tailPath, DateTimeOffset.UnixEpoch) == parsed with { LogFilePath = tailPath }, "Incremental = ParseLog no arquivo inteiro.");
+    File.AppendAllText(tailPath, leftLog[joinLog.Length..]);
+    Assert(tail.Read(tailPath, DateTimeOffset.UnixEpoch) is null, "Incremental: saída da partida limpa a sessão.");
+    File.AppendAllText(tailPath, rejoinLog[leftLog.Length..]);
+    Assert(tail.Read(tailPath, DateTimeOffset.UnixEpoch) == rejoined! with { LogFilePath = tailPath }, "Incremental: nova entrada vira a sessão atual.");
+    File.WriteAllText(tailPath, "x\n");
+    Assert(tail.Read(tailPath, DateTimeOffset.UnixEpoch) is null, "Arquivo truncado recomeça do zero.");
+
+    // 11c. Limpeza de logs antigos do Roblox (só .log com mais de N dias; o resto fica)
+    var cleanDir = Path.Combine(tempBase, "roblox_logs");
+    Directory.CreateDirectory(cleanDir);
+    var cleanNow = DateTime.UtcNow;
+    foreach (var (name, ageDays) in new[] { ("velho.log", 10), ("novo.log", 1), ("velho.txt", 10) })
+    {
+        var p = Path.Combine(cleanDir, name);
+        File.WriteAllText(p, "x");
+        File.SetLastWriteTimeUtc(p, cleanNow.AddDays(-ageDays));
+    }
+    Assert(RobloxLogCleaner.DeleteOlderThan(cleanDir, TimeSpan.FromDays(7), cleanNow) == 1
+           && !File.Exists(Path.Combine(cleanDir, "velho.log")) && File.Exists(Path.Combine(cleanDir, "novo.log"))
+           && File.Exists(Path.Combine(cleanDir, "velho.txt")), "Limpeza apaga só .log mais velhos que o limite.");
+    Assert(RobloxLogCleaner.DeleteOlderThan(cleanDir, TimeSpan.Zero, cleanNow) == 0, "Limite 0 = desligado.");
+
+    // 11d. Checklist pré-voo: versão curta e contagem de flags
+    Assert(PilotStrap.Core.UI.LauncherChecklist.ShortClientVersion("version-1a2b3c4d5e6f7a8b") == "1a2b3c4d"
+           && PilotStrap.Core.UI.LauncherChecklist.ShortClientVersion(null) == "baixa ao jogar", "Versão curta do cliente.");
+    var checklistJson = Path.Combine(tempBase, "checklist_flags.json");
+    File.WriteAllText(checklistJson, "{\"FFlagA\":\"True\",\"DFIntB\":\"2\"}");
+    Assert(PilotStrap.Core.UI.LauncherChecklist.CountFlags(checklistJson) == 2
+           && PilotStrap.Core.UI.LauncherChecklist.CountFlags(Path.Combine(tempBase, "nao_existe.json")) == 0, "Contagem de flags.");
+
     // 12. SafeZipExtractor: nomes com ':' (drive / Alternate Data Stream) são bloqueados
     var adsTarget = Path.Combine(tempBase, "zip_ads_test");
     using (var ms = new MemoryStream())

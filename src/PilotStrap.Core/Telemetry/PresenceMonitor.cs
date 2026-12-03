@@ -53,10 +53,13 @@ public sealed class PresenceMonitor : IDisposable
             }
             while (await timer.WaitForNextTickAsync(_cts.Token).ConfigureAwait(false));
         });
-
-        // Semeia o "Continuar jogando" com os logs do Roblox em segundo plano.
-        _ = Task.Run(SeedHistoryAsync);
     }
+
+    /// <summary>
+    /// Completa o "Continuar jogando" com os logs do Roblox. Só quando a tela de configurações abre (antes rodava
+    /// em todo boot, varrendo todos os logs mesmo para quem só queria clicar em Jogar).
+    /// </summary>
+    public Task RefreshHistoryAsync() => Task.Run(SeedHistoryAsync);
 
     private async Task SeedHistoryAsync()
     {

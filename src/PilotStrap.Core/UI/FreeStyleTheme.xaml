@@ -1,42 +1,41 @@
 <!--
-    Paleta da FREESTYLE EDITION (Roxo / Vermelho), visual "launcher Fluent":
-    fundo vermelho quente em gradiente, cards claros translúcidos e destaques em roxo.
+    Paleta da FREESTYLE EDITION — "painel de voo": grafite sólido, linhas finas, violeta (ver DESIGN.md).
     Só cores e brushes; os estilos ficam em PilotControls.xaml (DynamicResource).
 -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <!-- Superfícies (translúcidas sobre o gradiente) -->
-    <Color x:Key="ObsidianBgColor">#2A0C16</Color>
-    <Color x:Key="SlateSurfaceColor">#3A1220</Color>
-    <Color x:Key="SlateElevatedColor">#1FFFFFFF</Color>
-    <Color x:Key="CardSurfaceColor">#14FFFFFF</Color>
-    <Color x:Key="CardHoverColor">#1FFFFFFF</Color>
-    <Color x:Key="BorderSubtleColor">#1AFFFFFF</Color>
-    <Color x:Key="DividerColor">#14FFFFFF</Color>
+    <!-- Superfícies -->
+    <Color x:Key="ObsidianBgColor">#0E1013</Color>
+    <Color x:Key="SlateSurfaceColor">#15181C</Color>
+    <Color x:Key="SlateElevatedColor">#1C2025</Color>
+    <Color x:Key="CardSurfaceColor">#15181C</Color>
+    <Color x:Key="CardHoverColor">#1C2025</Color>
+    <Color x:Key="BorderSubtleColor">#262A30</Color>
+    <Color x:Key="DividerColor">#1E2227</Color>
 
     <!-- Acentos -->
     <Color x:Key="MangoGoldColor">#B866F7</Color>
     <Color x:Key="AmberAccentColor">#CF95FA</Color>
     <Color x:Key="CoralAccentColor">#FF9AAE</Color>
     <Color x:Key="CyanAuditColor">#FF6B81</Color>
-    <Color x:Key="AccentSoftColor">#33B866F7</Color>
-    <Color x:Key="OnAccentColor">#FFFFFF</Color>
+    <Color x:Key="AccentSoftColor">#1FB866F7</Color>
+    <Color x:Key="OnAccentColor">#1A0629</Color>
 
     <!-- Texto -->
-    <Color x:Key="TextPrimaryColor">#FFFFFF</Color>
-    <Color x:Key="TextMutedColor">#EBCDD3</Color>
-    <Color x:Key="TextSubtleColor">#C99AA5</Color>
+    <Color x:Key="TextPrimaryColor">#E8EAED</Color>
+    <Color x:Key="TextMutedColor">#A9AFB7</Color>
+    <Color x:Key="TextSubtleColor">#858C95</Color>
 
     <!-- Selo de edição (FreeStyle) -->
-    <Color x:Key="EditionBadgeBgColor">#40220A30</Color>
-    <Color x:Key="EditionBadgeBorderColor">#C084FC</Color>
-    <Color x:Key="EditionBadgeTextColor">#E9D5FF</Color>
-    <Color x:Key="EditionBadgeSubTextColor">#EBCDD3</Color>
+    <Color x:Key="EditionBadgeBgColor">#1A1222</Color>
+    <Color x:Key="EditionBadgeBorderColor">#6B3A96</Color>
+    <Color x:Key="EditionBadgeTextColor">#DDB8FC</Color>
+    <Color x:Key="EditionBadgeSubTextColor">#A9AFB7</Color>
 
     <!-- Faixas da marca d'água -->
-    <Color x:Key="WatermarkBannerBgColor">#66200510</Color>
-    <Color x:Key="WatermarkBannerTextColor">#FFC2CC</Color>
+    <Color x:Key="WatermarkBannerBgColor">#1A1222</Color>
+    <Color x:Key="WatermarkBannerTextColor">#DDB8FC</Color>
 
     <SolidColorBrush x:Key="ObsidianBgBrush" Color="{StaticResource ObsidianBgColor}" />
     <SolidColorBrush x:Key="SlateSurfaceBrush" Color="{StaticResource SlateSurfaceColor}" />
@@ -61,13 +60,9 @@
     <SolidColorBrush x:Key="WatermarkBannerBgBrush" Color="{StaticResource WatermarkBannerBgColor}" />
     <SolidColorBrush x:Key="WatermarkBannerTextBrush" Color="{StaticResource WatermarkBannerTextColor}" />
 
-    <!-- Janela: gradiente vermelho quente + barras quase transparentes -->
-    <LinearGradientBrush x:Key="WindowBackgroundBrush" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#8C2A35" Offset="0" />
-        <GradientStop Color="#6B1D2C" Offset="0.45" />
-        <GradientStop Color="#43122F" Offset="1" />
-    </LinearGradientBrush>
-    <SolidColorBrush x:Key="TitleBarBrush" Color="#14000000" />
-    <SolidColorBrush x:Key="SidebarBrush" Color="#1A000000" />
-    <SolidColorBrush x:Key="FooterBarBrush" Color="#33000000" />
+    <!-- Janela: grafite sólido, barras um tom abaixo -->
+    <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#0E1013" />
+    <SolidColorBrush x:Key="TitleBarBrush" Color="#0A0C0F" />
+    <SolidColorBrush x:Key="SidebarBrush" Color="#0A0C0F" />
+    <SolidColorBrush x:Key="FooterBarBrush" Color="#0A0C0F" />
 </ResourceDictionary>

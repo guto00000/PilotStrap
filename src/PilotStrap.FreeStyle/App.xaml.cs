@@ -27,6 +27,7 @@ public partial class App : Application
     private Task? _allowlistRefresh;
     private DateTimeOffset _allowlistRefreshStartedUtc;
     private DateTimeOffset _lastLaunchUtc = DateTimeOffset.MinValue;
+    private Func<bool> _needsBackground = () => false;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -54,10 +55,6 @@ public partial class App : Application
                 MessageBox.Show(SaveErrors.DescribeLong(args.Exception), "PilotStrap FreeStyle", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         };
-
-        // Destaque Fluent (WPF-UI) na cor da edição: toggles ligados, foco e seleção.
-        Wpf.Ui.Appearance.ApplicationAccentColorManager.Apply(
-            System.Windows.Media.Color.FromRgb(0xB8, 0x66, 0xF7), Wpf.Ui.Appearance.ApplicationTheme.Dark);
 
         var policy = new FreeStyleEditionPolicy();
         var env = new IsolatedEnvironment(policy.IsolatedFolderName);
@@ -109,6 +106,9 @@ public partial class App : Application
         var integrations = new IntegrationRunner(env);
         monitor.SessionUpdated += _ => integrations.OnRobloxState(monitor.IsRobloxRunning);
         var prep = new FreeStyleLaunchPrep(env, config, reshade, dldsr, overlay, integrations);
+
+        // Só fica aberto com o Roblox rodando se algo precisar (o overlay do ReShade é outro processo e se vira sozinho).
+        _needsBackground = () => config.EnableDiscordRichPresence || dldsr.IsActive || integrations.HasPendingClose;
 
         async Task LaunchAsync(string? uri, IProgress<(string Status, double Progress)> progress)
         {
@@ -163,6 +163,15 @@ public partial class App : Application
         {
             WindowTitle = "PilotStrap — FREESTYLE EDITION",
             EditionLabel = "FREESTYLE • 300+ FPS",
+            EditionCode = "FS",
+            Checklist = () =>
+            [
+                ("Cliente", LauncherChecklist.ShortClientVersion(config.InstalledVersionHash)),
+                ("FastFlags", $"{LauncherChecklist.CountFlags(env.StagingClientAppSettingsPath)} ativas"),
+                ("ReShade", !reshade.Settings.Enabled ? "desligado" : reshade.IsDllReady ? "pronto" : "baixa ao jogar"),
+                ("FPS", config.TargetFps.ToString()),
+                ("Depois de abrir", LauncherChecklist.AfterLaunch(_needsBackground(), config.EnableDiscordRichPresence ? "Discord" : "segundo plano")),
+            ],
             WatermarkText = WatermarkText,
             IconPackUri = "pack://application:,,,/Assets/freestyle.ico",
             IsolatedFolder = env.RootDirectory,
@@ -171,6 +180,7 @@ public partial class App : Application
             Monitor = monitor,
             AutoLaunch = robloxUri is not null || LaunchArguments.HasFlag(e.Args, "--play"),
             KeepsRunningInBackground = true,
+            NeedsBackgroundAfterLaunch = _needsBackground,
             CheckForUpdateAsync = async () =>
                 await new FreeStyleUpdateChecker(env).CheckAsync() is { } update
                     ? ($"Atualizar para v{update.Version}", update.ReleaseUrl)
@@ -195,13 +205,19 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Encerra quando não há janela aberta e o Roblox não está rodando. Logo depois de um launch espera até 2 min
-    /// o Roblox aparecer (download/instalação), para não sair antes dele abrir.
+    /// Encerra quando não há janela aberta e nada precisa do app (Discord, DLDSR, programas para fechar junto).
+    /// Se algo precisa: sai quando o Roblox fecha; logo depois de um launch espera até 2 min o Roblox aparecer.
     /// </summary>
     private void ExitIfIdle()
     {
-        if (_monitor is null || Windows.Cast<Window>().Any(w => w.IsVisible))
+        if (_monitor is null || Windows.Cast<Window>().Any(w => w.IsVisible) || Volatile.Read(ref _launchesInFlight) > 0)
         {
+            return;
+        }
+
+        if (!_needsBackground())
+        {
+            Shutdown();
             return;
         }
 
@@ -211,7 +227,7 @@ public partial class App : Application
             return;
         }
 
-        if (Volatile.Read(ref _launchesInFlight) > 0 || DateTimeOffset.UtcNow - _lastLaunchUtc < TimeSpan.FromMinutes(2))
+        if (DateTimeOffset.UtcNow - _lastLaunchUtc < TimeSpan.FromMinutes(2))
         {
             return;
         }

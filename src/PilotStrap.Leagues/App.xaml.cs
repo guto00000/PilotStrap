@@ -17,10 +17,6 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
-        // Destaque Fluent (WPF-UI) na cor da edição: toggles ligados, foco e seleção.
-        Wpf.Ui.Appearance.ApplicationAccentColorManager.Apply(
-            System.Windows.Media.Color.FromRgb(0x22, 0xC5, 0x5E), Wpf.Ui.Appearance.ApplicationTheme.Dark);
-
         var policy = new LeaguesHardcodedPolicy();
         var env = new IsolatedEnvironment(policy.IsolatedFolderName);
         var config = ClientAppSettingsManager.LoadConfig(env);
@@ -88,11 +84,21 @@ public partial class App : Application
         {
             WindowTitle = "PilotStrap — LEAGUES EDITION",
             EditionLabel = "LEAGUES • PC CHECK",
+            EditionCode = "LG",
+            Checklist = () =>
+            [
+                ("Cliente", LauncherChecklist.ShortClientVersion(config.InstalledVersionHash)),
+                ("FastFlags", $"{LauncherChecklist.CountFlags(env.StagingClientAppSettingsPath)} · auditadas"),
+                ("Integridade", "confere ao jogar"),
+                ("FPS", $"{report.EffectiveTargetFps} (liga)"),
+                ("Depois de abrir", LauncherChecklist.AfterLaunch(config.EnableDiscordRichPresence, "Discord")),
+            ],
             IconPackUri = "pack://application:,,,/Assets/leagues.ico",
             IsolatedFolder = env.RootDirectory,
             LaunchAsync = LaunchAsync,
             OpenSettings = OpenSettings,
             Monitor = _monitor,
+            NeedsBackgroundAfterLaunch = () => config.EnableDiscordRichPresence,
             AutoLaunch = robloxUri is not null || LaunchArguments.HasFlag(e.Args, "--play"),
             AutoLaunchUri = robloxUri
         });

@@ -12,6 +12,8 @@
     <ApplicationIcon>Assets\freestyle.ico</ApplicationIcon>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <!-- Código já compilado no exe: a janela abre ~0,5 s mais rápido (exe ~82 → ~101 MB). -->
+    <PublishReadyToRun>true</PublishReadyToRun>
     <Company>dead pilot</Company>
     <Product>PilotStrap — FreeStyle Edition</Product>
     <FileDescription>PilotStrap FreeStyle - Roblox Bootstrapper</FileDescription>
