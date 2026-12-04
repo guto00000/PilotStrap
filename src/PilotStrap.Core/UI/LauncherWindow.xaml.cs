@@ -51,6 +51,10 @@ public sealed class LauncherOptions
     /// <summary>Opcional: procura versão nova do app. Devolve (texto do aviso, link da release) ou null.</summary>
     public Func<Task<(string Text, string Url)?>>? CheckForUpdateAsync { get; init; }
     public string? AutoLaunchUri { get; init; }
+
+    /// <summary>Texto do botão principal (padrão "Jogar"); o Studio usa o mesmo launcher.</summary>
+    public string PrimaryTitle { get; init; } = "Jogar";
+    public string PrimarySubtitle { get; init; } = "Confere a versão, aplica as flags e abre o Roblox.";
 }
 
 public partial class LauncherWindow : Window
@@ -72,6 +76,8 @@ public partial class LauncherWindow : Window
         var version = Assembly.GetEntryAssembly()?.GetName().Version;
         VersionText.Text = version is null ? "" : $"v{version.Major}.{version.Minor}.{version.Build}";
         ChecklistList.ItemsSource = (options.Checklist?.Invoke() ?? []).Select(r => new { r.Label, r.Value }).ToList();
+        LaunchTitle.Text = options.PrimaryTitle;
+        LaunchSubtitle.Text = options.PrimarySubtitle;
 
         if (!string.IsNullOrWhiteSpace(options.IconPackUri))
         {
@@ -219,8 +225,8 @@ public partial class LauncherWindow : Window
             {
                 if (!running && session is null)
                 {
-                    LaunchTitle.Text = "Jogar";
-                    LaunchSubtitle.Text = "Confere a versão, aplica as flags e abre o Roblox.";
+                    LaunchTitle.Text = _options.PrimaryTitle;
+                    LaunchSubtitle.Text = _options.PrimarySubtitle;
                 }
 
                 return;

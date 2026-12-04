@@ -10,6 +10,7 @@ using PilotStrap.FreeStyle.Performance;
 using PilotStrap.FreeStyle.Play;
 using PilotStrap.FreeStyle.Policy;
 using PilotStrap.FreeStyle.ReShade;
+using PilotStrap.FreeStyle.Studio;
 using PilotStrap.FreeStyle.Updates;
 
 namespace PilotStrap.FreeStyle;
@@ -59,6 +60,13 @@ public partial class App : Application
         var policy = new FreeStyleEditionPolicy();
         var env = new IsolatedEnvironment(policy.IsolatedFolderName);
         var config = ClientAppSettingsManager.LoadConfig(env);
+
+        // Roblox Studio (link roblox-studio:, login roblox-studio-auth: ou arquivo .rbxl): caminho próprio, não mexe no jogo.
+        if (LaunchArguments.HasFlag(e.Args, ProtocolHandlerRegistrar.StudioFlag))
+        {
+            StartStudio(env, config, LaunchArguments.ValueAfter(e.Args, ProtocolHandlerRegistrar.StudioFlag));
+            return;
+        }
 
         // Limite de FPS único (Automático = taxa do monitor, padrão). O mesmo valor vai para o FastFlag e para o
         // limite do menu do Roblox na hora do launch, para o FPS não ficar oscilando.
@@ -212,6 +220,48 @@ public partial class App : Application
             AutoLaunchUri = robloxUri
         });
         launcher.Closed += (_, _) => Dispatcher.InvokeAsync(ExitIfIdle);
+        launcher.Show();
+    }
+
+    /// <summary>Janela de launch do Studio: confere/baixa a versão, grava as flags do Studio e abre; fecha sozinha.</summary>
+    private void StartStudio(IsolatedEnvironment env, LauncherConfig config, string? studioArg)
+    {
+        var studioEnv = StudioSupport.CreateEnvironment(env);
+        var opening = StudioSupport.BuildArguments(studioArg) switch
+        {
+            [] => "Studio vazio",
+            [var link] when link.StartsWith("roblox-studio-auth:", StringComparison.OrdinalIgnoreCase) => "login do Studio",
+            [_] => "link do site",
+            _ => System.IO.Path.GetFileName(studioArg) ?? "arquivo"
+        };
+        var launcher = new LauncherWindow(new LauncherOptions
+        {
+            WindowTitle = "PilotStrap — Roblox Studio",
+            EditionLabel = "FREESTYLE • STUDIO",
+            EditionCode = "ST",
+            Checklist = () =>
+            [
+                ("Studio", LauncherChecklist.ShortClientVersion(StudioSupport.Load(studioEnv).InstalledVersionHash)),
+                ("FastFlags", $"{StudioSupport.Load(studioEnv).Flags.Count} do Studio"),
+                ("Abrindo", opening),
+            ],
+            WatermarkText = WatermarkText,
+            IconPackUri = "pack://application:,,,/Assets/freestyle.ico",
+            IsolatedFolder = studioEnv.RootDirectory,
+            LaunchAsync = async (_, progress) => await StudioSupport.LaunchAsync(studioEnv, studioArg, progress),
+            OpenSettings = _ =>
+            {
+                if (Environment.ProcessPath is { } self)
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(self, "--settings") { UseShellExecute = false });
+                }
+            },
+            Monitor = new PresenceMonitor(EditionKind.FreeStyle, config, new GameHistoryStore(env)), // não iniciado: o Studio não usa
+            AutoLaunch = true,
+            PrimaryTitle = "Abrir o Studio",
+            PrimarySubtitle = "Confere a versão, aplica as flags do Studio e abre."
+        });
+        launcher.Closed += (_, _) => Shutdown();
         launcher.Show();
     }
 

@@ -16,6 +16,7 @@ using PilotStrap.FreeStyle.Policy;
 using PilotStrap.FreeStyle.ReShade;
 using PilotStrap.FreeStyle.Updates;
 using PilotStrap.FreeStyle.Play;
+using PilotStrap.FreeStyle.Studio;
 
 namespace PilotStrap.FreeStyle;
 
@@ -27,10 +28,29 @@ public sealed class ShaderChoice
     public bool IsSelected { get; set; }
 }
 
-/// <summary>Linha da lista "Suas FastFlags".</summary>
-public sealed record CustomFlagRow(string Name, string Value, string Note)
+/// <summary>Linha da tabela do editor de flags: tudo que vai para o Roblox, com a origem de cada valor.</summary>
+public sealed record CustomFlagRow(string Name, string Value, string Note, string Origin, bool IsMine,
+    System.Windows.Media.Brush OriginBackground, System.Windows.Media.Brush OriginForeground)
 {
     public Visibility NoteVisibility => Note.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility RemoveVisibility => IsMine ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility EditVisibility => Origin == "FPS" ? Visibility.Collapsed : Visibility.Visible;
+}
+
+/// <summary>Linha de um ajuste de flags (lista ou switch).</summary>
+public sealed class FlagTweakRow
+{
+    public required FlagTweak Tweak { get; init; }
+    public required IReadOnlyList<string> Labels { get; init; }
+    public required int SelectedIndex { get; init; }
+    public bool IsOn => SelectedIndex == 1;
+    public string Icon => Tweak.Icon;
+    public string Title => Tweak.Title;
+    public string Description => Tweak.Description;
+    public string ChipText => SelectedIndex >= Tweak.Choices.Count || SelectedIndex < 0 ? "Personalizado" : "Alterado";
+    public Visibility ChipVisibility => SelectedIndex == 0 ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility ComboVisibility => Tweak.IsToggle ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility ToggleVisibility => Tweak.IsToggle ? Visibility.Visible : Visibility.Collapsed;
 }
 
 public partial class MainWindow : Window
@@ -83,13 +103,13 @@ public partial class MainWindow : Window
         PilotWindowChrome.Attach(this, RootGrid, MinButton, MaxButton, CloseButton);
         _nav = new SettingsNavigation(this, new[]
         {
-            ("home", NavHome), ("flags", NavFlags), ("reshade", NavReShade), ("graphics", NavGraphics)
+            ("home", NavHome), ("flags", NavFlags), ("reshade", NavReShade), ("graphics", NavGraphics), ("studio", NavStudio)
         }, System.IO.Path.Combine(env.ConfigDirectory, "ui-state.json"), ApplyNavigation);
         Search = new SettingsSearch(this, SearchHost, new (string, RadioButton, FrameworkElement)[]
         {
             ("home", NavHome, SectionHome), ("discord", NavHome, SectionDiscord), ("audit", NavHome, SectionAudit),
             ("flags", NavFlags, SectionFlags), ("mods", NavReShade, SectionMods), ("reshade", NavReShade, SectionReShade), ("rtx", NavReShade, SectionRtx),
-            ("graphics", NavGraphics, SectionGraphics)
+            ("graphics", NavGraphics, SectionGraphics), ("studio", NavStudio, SectionStudio)
         }, ApplyNavigation);
 
         DiscordRpcCheck.IsChecked = _config.EnableDiscordRichPresence;
@@ -100,6 +120,12 @@ public partial class MainWindow : Window
         CleanLogsCheck.IsChecked = _config.RobloxLogRetentionDays > 0;
         CleanTempCheck.IsChecked = _config.ClearRobloxTempBeforeLaunch;
         RefreshModTexts();
+        // O switch antigo gravava "False" para desligado; agora desligado = não gravar (o Roblox já é False).
+        if (_config.UserCustomFlags.TryGetValue("FFlagDebugSkyGray", out var oldSky) && oldSky.Equals("False", StringComparison.OrdinalIgnoreCase))
+        {
+            _config.UserCustomFlags.Remove("FFlagDebugSkyGray");
+        }
+
         GraySkyCheck.IsChecked = _config.UserCustomFlags.TryGetValue("FFlagDebugSkyGray", out var val)
                                  && string.Equals(val, "True", StringComparison.OrdinalIgnoreCase);
         DiscordAppIdBox.Text = _config.DiscordApplicationId ?? string.Empty;
@@ -109,6 +135,7 @@ public partial class MainWindow : Window
         RefreshUiState();
         RefreshCustomFlags();
         RefreshIntegrations();
+        RefreshStudioUi();
         RefreshReShadeUi();
         RefreshRecentGames();
         ShowSession(_monitor.Current);
@@ -126,6 +153,7 @@ public partial class MainWindow : Window
         {
             "graphics" => NavGraphics,
             "flags" => NavFlags,
+            "studio" => NavStudio,
             "reshade" or "rtx" => NavReShade,
             _ => NavHome
         };
@@ -175,6 +203,9 @@ public partial class MainWindow : Window
         AllowlistStatusText.Text = snapshot.Source == AllowlistSource.Live && snapshot.FetchedAtUtc is { } at
             ? $"Lista de flags aceitas pelo Roblox: {snapshot.Flags.Count} flags (conferida em {at.ToLocalTime():dd/MM HH:mm})."
             : $"Lista de flags aceitas pelo Roblox: {snapshot.Flags.Count} flags (lista interna; ainda não deu para conferir com o Roblox).";
+        AllowlistChipText.Text = snapshot.Source == AllowlistSource.Live
+            ? $"{snapshot.Flags.Count} flags aceitas · lista do Roblox"
+            : $"{snapshot.Flags.Count} flags aceitas · lista interna";
     }
 
     // ===================== Atualizações (só aviso; nunca baixa sozinho) =====================
@@ -510,6 +541,7 @@ public partial class MainWindow : Window
         SectionFlags.Visibility = Show(NavFlags);
         SectionMods.Visibility = SectionReShade.Visibility = SectionRtx.Visibility = Show(NavReShade);
         SectionGraphics.Visibility = Show(NavGraphics);
+        SectionStudio.Visibility = Show(NavStudio);
 
         _nav?.Remember(selected);
     }
@@ -523,6 +555,7 @@ public partial class MainWindow : Window
         }
 
         RefreshPresetAndQuickTiles();
+        RefreshCustomFlags(); // a tabela do editor mostra o JSON gravado; o visual pode ter mudado
     }
 
     /// <summary>Salva e aplica. Com arquivo travado (antivírus, Roblox aberto) mostra o aviso e devolve false, sem fechar o app.</summary>
@@ -790,19 +823,8 @@ public partial class MainWindow : Window
             return;
         }
 
-        var had = _config.UserCustomFlags.TryGetValue("FFlagDebugSkyGray", out var previous);
-        _config.UserCustomFlags["FFlagDebugSkyGray"] = GraySkyCheck.IsChecked == true ? "True" : "False";
-        if (!SaveAndApply())
-        {
-            // não salvou: volta ao que está no disco (senão o próximo save gravaria o valor que falhou)
-            _config.UserCustomFlags.Remove("FFlagDebugSkyGray");
-            if (had)
-            {
-                _config.UserCustomFlags["FFlagDebugSkyGray"] = previous!;
-            }
-        }
-
-        RefreshCustomFlags();
+        // Mesmo caminho do ajuste "Céu cinza neutro" da aba FFlags (desligado = não grava a flag).
+        ApplyTweak("Céu cinza neutro", GraySkyCheck.IsChecked == true ? 1 : 0);
     }
 
     private async void OnConfigSwitchChanged(object sender, RoutedEventArgs e)
@@ -833,21 +855,261 @@ public partial class MainWindow : Window
     /// <summary>Lista em uso (lida do disco uma vez; atualizada quando a busca no Roblox termina).</summary>
     private IReadOnlySet<string> AllowedFlags() => (_allowlist ??= new LiveFlagAllowlist(_env).Current()).Flags;
 
-    /// <summary>Redesenha a lista e mantém o atalho "céu cinza" da página Gráficos igual ao que está salvo.</summary>
+    private List<CustomFlagRow> _flagRows = new();
+
+    /// <summary>
+    /// Redesenha ajustes, tabela e perfis; mantém o atalho "céu cinza" da Otimização igual ao que está salvo.
+    /// A tabela lê o JSON gravado (o que o Roblox recebe de verdade) e marca a origem de cada valor.
+    /// </summary>
     private void RefreshCustomFlags()
     {
         var allowed = AllowedFlags();
-        CustomFlagList.ItemsSource = _config.UserCustomFlags
-            .OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(kv => new CustomFlagRow(kv.Key, kv.Value,
-                CustomFlagEditor.CanonicalName(kv.Key, allowed) is null ? "Fora da lista do Roblox: ele ignora esta flag." : string.Empty))
-            .ToList();
-        CustomFlagEmptyText.Visibility = _config.UserCustomFlags.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        FlagTweakList.ItemsSource = FlagTweaks.Available(allowed).Select(t =>
+        {
+            var index = FlagTweaks.CurrentChoice(t, _config.UserCustomFlags);
+            var labels = t.Choices.Select(c => c.Label).ToList();
+            if (index < 0 && !t.IsToggle)
+            {
+                labels.Add(FlagTweaks.Custom);
+                index = labels.Count - 1;
+            }
+
+            return new FlagTweakRow { Tweak = t, Labels = labels, SelectedIndex = index };
+        }).ToList();
+
+        var sent = ReadSentFlags();
+        System.Windows.Media.Brush Res(string key) => (System.Windows.Media.Brush)FindResource(key);
+        var rows = sent.Select(kv =>
+        {
+            var mine = _config.UserCustomFlags.ContainsKey(kv.Key);
+            var fps = kv.Key.Equals(FreeStyleVisualProfiles.FpsFlag, StringComparison.OrdinalIgnoreCase);
+            return fps ? new CustomFlagRow(kv.Key, kv.Value, string.Empty, "FPS", false, Res("CardSurfaceBrush"), Res("TextMutedBrush"))
+                : mine ? new CustomFlagRow(kv.Key, kv.Value, string.Empty, "Sua", true, Res("AccentSoftBrush"), Res("AmberAccentBrush"))
+                : new CustomFlagRow(kv.Key, kv.Value, string.Empty, "Visual", false, Res("CardSurfaceBrush"), Res("TextMutedBrush"));
+        }).ToList();
+        rows.AddRange(_config.UserCustomFlags
+            .Where(kv => CustomFlagEditor.CanonicalName(kv.Key, allowed) is null)
+            .Select(kv => new CustomFlagRow(kv.Key, kv.Value, "Fora da lista do Roblox: ele ignora esta flag.", "Ignorada", true, Res("CardSurfaceBrush"), Res("CoralAccentBrush"))));
+        _flagRows = rows.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        ApplyFlagSearch();
+        RefreshProfiles();
 
         _syncingGraySky = true;
         GraySkyCheck.IsChecked = _config.UserCustomFlags.TryGetValue("FFlagDebugSkyGray", out var sky)
                                  && string.Equals(sky, "True", StringComparison.OrdinalIgnoreCase);
         _syncingGraySky = false;
+    }
+
+    /// <summary>Flags do ClientAppSettings.json gravado (vazio se ainda não existe ou não dá para ler).</summary>
+    private Dictionary<string, string> ReadSentFlags()
+    {
+        try
+        {
+            if (!File.Exists(_env.StagingClientAppSettingsPath))
+            {
+                return new();
+            }
+
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(_env.StagingClientAppSettingsPath));
+            return doc.RootElement.EnumerateObject().ToDictionary(p => p.Name,
+                p => p.Value.ValueKind == System.Text.Json.JsonValueKind.String ? p.Value.GetString() ?? string.Empty : p.Value.GetRawText(),
+                StringComparer.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
+        {
+            return new();
+        }
+    }
+
+    private void ApplyFlagSearch()
+    {
+        var q = FlagSearchBox.Text.Trim();
+        var shown = q.Length == 0 ? _flagRows : _flagRows.Where(r => r.Name.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+        CustomFlagList.ItemsSource = shown;
+        CustomFlagEmptyText.Text = _flagRows.Count == 0 ? "Nada gravado ainda: as flags aparecem aqui depois do primeiro salvar." : "Nenhuma flag com esse nome.";
+        CustomFlagEmptyText.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnFlagSearchChanged(object sender, TextChangedEventArgs e)
+    {
+        FlagSearchPlaceholder.Visibility = FlagSearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ApplyFlagSearch();
+    }
+
+    private void OnToggleJson(object sender, RoutedEventArgs e)
+    {
+        var show = JsonPreviewPanel.Visibility != Visibility.Visible;
+        JsonPreviewPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        JsonToggleButton.Content = show ? "Esconder o JSON" : "Mostrar o JSON";
+    }
+
+    // ----- Ajustes de flags (lista/switch em português) -----
+
+    private void OnFlagTweakChanged(object sender, SelectionChangedEventArgs e)
+    {
+        // Ignora o evento da própria montagem da lista e a opção "Personalizado" (é só um rótulo).
+        if (sender is not ComboBox { Tag: FlagTweakRow row } box || box.SelectedIndex < 0
+            || box.SelectedIndex == row.SelectedIndex || box.SelectedIndex >= row.Tweak.Choices.Count)
+        {
+            return;
+        }
+
+        ApplyTweak(row, box.SelectedIndex);
+    }
+
+    private void OnFlagTweakToggled(object sender, RoutedEventArgs e)
+    {
+        if (sender is not CheckBox { Tag: FlagTweakRow row } check || (check.IsChecked == true) == row.IsOn)
+        {
+            return;
+        }
+
+        ApplyTweak(row, check.IsChecked == true ? 1 : 0);
+    }
+
+    /// <summary>Também usado pelo QA: aplica a escolha N do ajuste com esse título.</summary>
+    public bool ApplyTweak(string title, int choice)
+    {
+        var tweak = FlagTweaks.All.FirstOrDefault(t => t.Title == title);
+        if (tweak is null || choice < 0 || choice >= tweak.Choices.Count)
+        {
+            return false;
+        }
+
+        ApplyTweak(new FlagTweakRow { Tweak = tweak, Labels = Array.Empty<string>(), SelectedIndex = -1 }, choice);
+        return true;
+    }
+
+    private void ApplyTweak(FlagTweakRow row, int choice)
+    {
+        var backup = new Dictionary<string, string>(_config.UserCustomFlags, StringComparer.OrdinalIgnoreCase);
+        FlagTweaks.Apply(row.Tweak, choice, _config.UserCustomFlags);
+        if (!SaveAndApply())
+        {
+            _config.UserCustomFlags = backup; // não salvou: a lista volta a mostrar o que está no disco
+        }
+
+        // Redesenha depois do evento: trocar a lista dentro do SelectionChanged do próprio ComboBox é frágil.
+        Dispatcher.InvokeAsync(RefreshCustomFlags);
+    }
+
+    // ----- Perfis de flags -----
+
+    private void RefreshProfiles()
+    {
+        var selected = ProfileCombo.SelectedItem as string;
+        var names = FlagProfiles.List(_env);
+        ProfileCombo.ItemsSource = names;
+        ProfileCombo.SelectedItem = selected is not null && names.Contains(selected) ? selected : names.FirstOrDefault();
+        ProfileCombo.IsEnabled = names.Count > 0;
+    }
+
+    private void SetProfileHint(string text, bool isError)
+    {
+        ProfileHintText.Text = text;
+        ProfileHintText.Foreground = (System.Windows.Media.Brush)FindResource(isError ? "CoralAccentBrush" : "TextMutedBrush");
+    }
+
+    private void OnProfileNameChanged(object sender, TextChangedEventArgs e) =>
+        ProfileNamePlaceholder.Visibility = ProfileNameBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    private void OnProfileNameKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter)
+        {
+            OnSaveProfile(sender, new RoutedEventArgs());
+        }
+    }
+
+    private void OnSaveProfile(object sender, RoutedEventArgs e)
+    {
+        if (FlagProfiles.CleanName(ProfileNameBox.Text) is not { } name)
+        {
+            SetProfileHint("Nome inválido: use letras, números, espaço, - ou _ (até 40).", isError: true);
+            return;
+        }
+
+        if (FlagProfiles.List(_env).Contains(name, StringComparer.OrdinalIgnoreCase)
+            && MessageBox.Show(this, $"Já existe o perfil \"{name}\". Trocar pelo atual?", "Perfis de flags", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        try
+        {
+            FlagProfiles.Save(_env, name, _config.UserCustomFlags);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            SetProfileHint("Não deu para salvar o perfil (arquivo bloqueado ou sem permissão).", isError: true);
+            return;
+        }
+
+        ProfileNameBox.Text = string.Empty;
+        RefreshProfiles();
+        ProfileCombo.SelectedItem = FlagProfiles.List(_env).FirstOrDefault(n => n.Equals(name, StringComparison.OrdinalIgnoreCase));
+        SetProfileHint($"Perfil \"{name}\" salvo com {_config.UserCustomFlags.Count} flag(s).", isError: false);
+    }
+
+    private void OnLoadProfile(object sender, RoutedEventArgs e)
+    {
+        if (ProfileCombo.SelectedItem is not string name)
+        {
+            SetProfileHint("Salve um perfil primeiro.", isError: false);
+            return;
+        }
+
+        FlagImportResult result;
+        try
+        {
+            result = FlagProfiles.Load(_env, name, AllowedFlags());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            SetProfileHint($"Não deu para ler o perfil \"{name}\".", isError: true);
+            return;
+        }
+
+        if (_config.UserCustomFlags.Count > 0
+            && MessageBox.Show(this, $"Trocar as suas {_config.UserCustomFlags.Count} flag(s) pelas do perfil \"{name}\"?", "Perfis de flags",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        var backup = _config.UserCustomFlags;
+        _config.UserCustomFlags = new Dictionary<string, string>(result.Accepted, StringComparer.OrdinalIgnoreCase);
+        if (!SaveAndApply())
+        {
+            _config.UserCustomFlags = backup;
+            return;
+        }
+
+        var ignored = result.Ignored.Count(i => !i.Name.StartsWith('('));
+        SetProfileHint($"Perfil \"{name}\" carregado: {result.Accepted.Count} flag(s){(ignored > 0 ? $", {ignored} ignorada(s) (fora da lista do Roblox)" : string.Empty)}.", isError: false);
+        RefreshCustomFlags();
+    }
+
+    private void OnDeleteProfile(object sender, RoutedEventArgs e)
+    {
+        if (ProfileCombo.SelectedItem is not string name
+            || MessageBox.Show(this, $"Apagar o perfil \"{name}\"? As suas flags atuais não mudam.", "Perfis de flags", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        try
+        {
+            FlagProfiles.Delete(_env, name);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            SetProfileHint($"Não deu para apagar o perfil \"{name}\".", isError: true);
+            return;
+        }
+
+        RefreshProfiles();
+        SetProfileHint($"Perfil \"{name}\" apagado.", isError: false);
     }
 
     /// <summary>Usado pelo QA: preenche nome/valor e clica em Adicionar.</summary>
@@ -969,7 +1231,8 @@ public partial class MainWindow : Window
     // Editar = carregar a flag nos campos; Adicionar com o mesmo nome já atualiza o valor.
     private void OnEditCustomFlag(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is not string name || !_config.UserCustomFlags.TryGetValue(name, out var value))
+        // Vale também para linhas do visual: o valor editado vira uma flag sua e passa a valer mais.
+        if ((sender as FrameworkElement)?.Tag is not string name || _flagRows.FirstOrDefault(r => r.Name == name)?.Value is not { } value)
         {
             return;
         }
@@ -1010,7 +1273,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (MessageBox.Show(this, $"Apagar as {mine.Count} flags que você adicionou? Dá para copiar antes com \"Copiar as minhas\".",
+        if (MessageBox.Show(this, $"Apagar as {mine.Count} flags que você adicionou? Dá para guardar antes com \"Exportar\" ou num perfil.",
                 "Voltar ao padrão", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
         {
             return;
@@ -1088,6 +1351,297 @@ public partial class MainWindow : Window
 
         Clipboard.SetText(CustomFlagEditor.Export(_config.UserCustomFlags));
         SetCustomFlagHint($"{_config.UserCustomFlags.Count} flag(s) copiadas como JSON.", isError: false);
+    }
+
+    // ----- Código de perfil (PS1-...) -----
+
+    private void OnCopyShareCode(object sender, RoutedEventArgs e)
+    {
+        if (_config.UserCustomFlags.Count == 0)
+        {
+            SetProfileHint("Você ainda não tem flags suas para compartilhar.", isError: false);
+            return;
+        }
+
+        Clipboard.SetText(FlagProfiles.ToShareCode(_config.UserCustomFlags));
+        SetProfileHint($"Código com {_config.UserCustomFlags.Count} flag(s) copiado. Cole no Discord.", isError: false);
+    }
+
+    private void OnPasteShareCode(object sender, RoutedEventArgs e)
+    {
+        string text;
+        try
+        {
+            text = Clipboard.ContainsText() ? Clipboard.GetText() : string.Empty;
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            SetProfileHint("Não deu para ler a área de transferência. Tente de novo.", isError: true);
+            return;
+        }
+
+        var result = FlagProfiles.FromShareCode(text, AllowedFlags());
+        if (result.Accepted.Count == 0)
+        {
+            SetProfileHint($"Nada importado: {(result.Ignored.FirstOrDefault()?.Reason ?? "código vazio")}.", isError: true);
+            return;
+        }
+
+        if (_config.UserCustomFlags.Count > 0
+            && MessageBox.Show(this, $"Trocar as suas {_config.UserCustomFlags.Count} flag(s) pelas {result.Accepted.Count} do código?", "Código de perfil",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        var backup = _config.UserCustomFlags;
+        _config.UserCustomFlags = new Dictionary<string, string>(result.Accepted, StringComparer.OrdinalIgnoreCase);
+        if (!SaveAndApply())
+        {
+            _config.UserCustomFlags = backup;
+            return;
+        }
+
+        var ignored = result.Ignored.Count;
+        SetProfileHint($"{result.Accepted.Count} flag(s) do código aplicadas{(ignored > 0 ? $", {ignored} ignorada(s) (fora da lista do Roblox)" : string.Empty)}.", isError: false);
+        RefreshCustomFlags();
+    }
+
+    // ===================== Roblox Studio =====================
+
+    private IsolatedEnvironment? _studioEnvCache;
+    private IsolatedEnvironment StudioEnv => _studioEnvCache ??= StudioSupport.CreateEnvironment(_env);
+    private StudioSettings? _studio;
+    private StudioSettings Studio => _studio ??= StudioSupport.Load(StudioEnv);
+
+    private void RefreshStudioUi()
+    {
+        var hash = Studio.InstalledVersionHash;
+        var ready = hash is not null && RobloxDeploymentClient.IsVersionComplete(StudioEnv, hash, RobloxBinary.Studio);
+        StudioVersionChip.Text = ready ? $"Instalado · {LauncherChecklist.ShortClientVersion(hash)}" : "Ainda não baixado";
+
+        var command = ProtocolHandlerRegistrar.CurrentCommand("roblox-studio");
+        var mine = Environment.ProcessPath is { } self
+                   && string.Equals(command, ProtocolHandlerRegistrar.StudioCommand(self), StringComparison.OrdinalIgnoreCase);
+        StudioProtocolText.Text = mine
+            ? "Já está com o PilotStrap: Editar no site, login do Studio e arquivos .rbxl abrem por aqui."
+            : command is null
+                ? "Nenhum programa abre os links do Studio hoje. Clique para o PilotStrap cuidar disso."
+                : $"Hoje quem abre é: {DescribeHandler(command)}. Clique para trocar para o PilotStrap.";
+        StudioProtocolButton.IsEnabled = !mine;
+
+        StudioFlagList.ItemsSource = Studio.Flags.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase).ToList();
+        StudioFlagEmptyText.Visibility = Studio.Flags.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Nome curto do programa num comando do registro ("C:\x\Voidstrap.exe" -studio "%1" vira Voidstrap).</summary>
+    public static string DescribeHandler(string command)
+    {
+        var trimmed = command.Trim();
+        var exe = trimmed.StartsWith('"') ? trimmed[1..].Split('"')[0] : trimmed.Split(' ')[0];
+        return System.IO.Path.GetFileNameWithoutExtension(exe) is { Length: > 0 } name ? name : command;
+    }
+
+    private async void OnLaunchStudio(object sender, RoutedEventArgs e)
+    {
+        StudioLaunchButton.IsEnabled = false;
+        var progress = new Progress<(string Status, double Progress)>(p => StudioStatusText.Text = $"{p.Status} ({Math.Round(p.Progress * 100)}%)");
+        try
+        {
+            await StudioSupport.LaunchAsync(StudioEnv, null, progress);
+            StudioStatusText.Text = "Studio aberto.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Net.Http.HttpRequestException or InvalidDataException or System.ComponentModel.Win32Exception or TaskCanceledException)
+        {
+            StudioStatusText.Text = $"Não deu para abrir o Studio: {ex.Message}";
+        }
+        finally
+        {
+            _studio = null; // relê a versão instalada
+            StudioLaunchButton.IsEnabled = true;
+            RefreshStudioUi();
+        }
+    }
+
+    private void OnRegisterStudioProtocol(object sender, RoutedEventArgs e)
+    {
+        if (Environment.ProcessPath is not { } exe)
+        {
+            return;
+        }
+
+        var current = ProtocolHandlerRegistrar.CurrentCommand("roblox-studio");
+        if (current is not null && MessageBox.Show(this,
+                $"Hoje o {DescribeHandler(current)} abre os links e arquivos do Studio. Trocar para o PilotStrap?\n\nDá para voltar abrindo o {DescribeHandler(current)} de novo (ele registra de volta).",
+                "Roblox Studio", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        try
+        {
+            ProtocolHandlerRegistrar.RegisterRobloxStudioProtocol(exe, _policy.EditionDisplayName);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            StudioProtocolText.Text = $"Não deu para registrar: {ex.Message}";
+            return;
+        }
+
+        RefreshStudioUi();
+    }
+
+    private void SetStudioHint(string text, bool isError)
+    {
+        StudioFlagHintText.Text = text;
+        StudioFlagHintText.Foreground = (System.Windows.Media.Brush)FindResource(isError ? "CoralAccentBrush" : "TextMutedBrush");
+    }
+
+    /// <summary>Salva as flags do Studio; se falhar, volta ao que estava (para o próximo salvar não gravar o valor que falhou).</summary>
+    private bool SaveStudio(Dictionary<string, string> backup)
+    {
+        try
+        {
+            StudioSupport.Save(StudioEnv, Studio);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Studio.Flags = backup;
+            SetStudioHint($"Não deu para salvar (Studio aberto travando o arquivo?): {ex.Message}", isError: true);
+            return false;
+        }
+        finally
+        {
+            RefreshStudioUi();
+        }
+    }
+
+    private void OnStudioFlagTextChanged(object sender, TextChangedEventArgs e)
+    {
+        StudioFlagNamePlaceholder.Visibility = StudioFlagNameBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        StudioFlagValuePlaceholder.Visibility = StudioFlagValueBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnStudioFlagValueKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter)
+        {
+            OnAddStudioFlag(sender, new RoutedEventArgs());
+        }
+    }
+
+    private void OnAddStudioFlag(object sender, RoutedEventArgs e)
+    {
+        var error = CustomFlagEditor.Validate(StudioFlagNameBox.Text, StudioFlagValueBox.Text, new HashSet<string>(), out var name, out var value, anyValidName: true);
+        if (error is not null)
+        {
+            SetStudioHint(error, isError: true);
+            return;
+        }
+
+        var backup = new Dictionary<string, string>(Studio.Flags, StringComparer.OrdinalIgnoreCase);
+        var had = Studio.Flags.Remove(name);
+        Studio.Flags[name] = value;
+        if (SaveStudio(backup))
+        {
+            StudioFlagNameBox.Text = StudioFlagValueBox.Text = string.Empty;
+            SetStudioHint(had ? $"{name} atualizada para {value}." : $"{name} = {value} adicionada. Vale na próxima vez que o Studio abrir.", isError: false);
+        }
+    }
+
+    private void OnEditStudioFlag(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is string name && Studio.Flags.TryGetValue(name, out var value))
+        {
+            StudioFlagNameBox.Text = name;
+            StudioFlagValueBox.Text = value;
+            StudioFlagValueBox.Focus();
+            StudioFlagValueBox.SelectAll();
+        }
+    }
+
+    private void OnRemoveStudioFlag(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not string name)
+        {
+            return;
+        }
+
+        var backup = new Dictionary<string, string>(Studio.Flags, StringComparer.OrdinalIgnoreCase);
+        if (Studio.Flags.Remove(name) && SaveStudio(backup))
+        {
+            SetStudioHint($"{name} removida.", isError: false);
+        }
+    }
+
+    private void OnClearStudioFlags(object sender, RoutedEventArgs e)
+    {
+        if (Studio.Flags.Count == 0
+            || MessageBox.Show(this, $"Apagar as {Studio.Flags.Count} flags do Studio? Dá para guardar antes com \"Copiar código\".", "Flags do Studio",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        var backup = new Dictionary<string, string>(Studio.Flags, StringComparer.OrdinalIgnoreCase);
+        Studio.Flags.Clear();
+        if (SaveStudio(backup))
+        {
+            SetStudioHint("Flags do Studio apagadas.", isError: false);
+        }
+    }
+
+    /// <summary>Cola um JSON {"Flag": valor} ou um código PS1-... nas flags do Studio (também usado pelo QA).</summary>
+    public string ImportStudioFlags(string text)
+    {
+        var none = new HashSet<string>();
+        var result = text.TrimStart().StartsWith(FlagProfiles.CodePrefix, StringComparison.OrdinalIgnoreCase)
+            ? FlagProfiles.FromShareCode(text, none, anyValidName: true)
+            : CustomFlagEditor.Import(text, none, anyValidName: true);
+        if (result.Accepted.Count == 0)
+        {
+            SetStudioHint($"Nada importado: {(result.Ignored.FirstOrDefault()?.Reason ?? "texto vazio")}.", isError: true);
+            return StudioFlagHintText.Text;
+        }
+
+        var backup = new Dictionary<string, string>(Studio.Flags, StringComparer.OrdinalIgnoreCase);
+        foreach (var kv in result.Accepted)
+        {
+            Studio.Flags.Remove(kv.Key);
+            Studio.Flags[kv.Key] = kv.Value;
+        }
+
+        if (SaveStudio(backup))
+        {
+            SetStudioHint($"{result.Accepted.Count} flag(s) no Studio{(result.Ignored.Count > 0 ? $", {result.Ignored.Count} ignorada(s)" : string.Empty)}.", isError: false);
+        }
+
+        return StudioFlagHintText.Text;
+    }
+
+    private void OnImportStudioFlags(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            ImportStudioFlags(Clipboard.ContainsText() ? Clipboard.GetText() : string.Empty);
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            SetStudioHint("Não deu para ler a área de transferência. Tente de novo.", isError: true);
+        }
+    }
+
+    private void OnCopyStudioCode(object sender, RoutedEventArgs e)
+    {
+        if (Studio.Flags.Count == 0)
+        {
+            SetStudioHint("Não há flags do Studio para copiar.", isError: false);
+            return;
+        }
+
+        Clipboard.SetText(FlagProfiles.ToShareCode(Studio.Flags));
+        SetStudioHint($"Código com {Studio.Flags.Count} flag(s) do Studio copiado.", isError: false);
     }
 
     // ===================== Abrir junto com o Roblox (integrações) =====================

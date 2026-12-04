@@ -1196,12 +1196,125 @@ try
             "Programa que já está aberto não abre de novo.");
     }
 
+    // 38. Ajustes de flags (aba FFlags, estilo Voidstrap) e perfis de flags (estilo Froststrap)
+    {
+        var twAll = PilotStrap.FreeStyle.Graphics.FlagTweaks.All;
+        Assert(twAll.SelectMany(t => t.Touched).All(PilotStrap.FreeStyle.Graphics.FreeStyleVisualProfiles.RobloxAllowedFlags.Contains),
+            "Todo ajuste usa só flags da allowlist fixa.");
+        Assert(twAll.All(t => t.Choices[0].Flags.Values.All(v => v.Length == 0)), "A escolha 0 de todo ajuste é o padrão (não grava nada).");
+        Assert(PilotStrap.FreeStyle.Graphics.FlagTweaks.Available(new HashSet<string> { "FFlagDebugSkyGray" }).Single().Title == "Céu cinza neutro",
+            "Ajuste com flag fora da allowlist em uso some.");
+
+        var twRender = twAll.First(t => t.Title == "Motor gráfico");
+        var twUser = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["FFlagDebugSkyGray"] = "True" };
+        Assert(PilotStrap.FreeStyle.Graphics.FlagTweaks.CurrentChoice(twRender, twUser) == 0, "Sem flags do ajuste = Do visual.");
+        PilotStrap.FreeStyle.Graphics.FlagTweaks.Apply(twRender, 2, twUser); // Vulkan
+        Assert(twUser["FFlagDebugGraphicsPreferVulkan"] == "True" && twUser["FFlagDebugGraphicsPreferD3D11"] == "False" && twUser["FFlagDebugSkyGray"] == "True",
+            "Vulkan desliga o D3D11 do visual e não mexe nas outras flags.");
+        Assert(PilotStrap.FreeStyle.Graphics.FlagTweaks.CurrentChoice(twRender, twUser) == 2, "Escolha gravada é reconhecida de volta.");
+        PilotStrap.FreeStyle.Graphics.FlagTweaks.Apply(twRender, 3, twUser); // OpenGL
+        Assert(!twUser.ContainsKey("FFlagDebugGraphicsPreferVulkan") && twUser["FFlagDebugGraphicsPreferOpenGL"] == "True", "Trocar de motor apaga o anterior.");
+        twUser["FFlagDebugGraphicsPreferD3D11"] = "True";
+        Assert(PilotStrap.FreeStyle.Graphics.FlagTweaks.CurrentChoice(twRender, twUser) == -1, "Combinação feita no editor = Personalizado.");
+        PilotStrap.FreeStyle.Graphics.FlagTweaks.Apply(twRender, 0, twUser);
+        Assert(twUser.Count == 1 && PilotStrap.FreeStyle.Graphics.FlagTweaks.CurrentChoice(twRender, twUser) == 0, "Do visual apaga as flags do ajuste.");
+        var twSky = twAll.First(t => t.Title == "Céu cinza neutro");
+        Assert(twSky.IsToggle && PilotStrap.FreeStyle.Graphics.FlagTweaks.CurrentChoice(twSky, new Dictionary<string, string> { ["fflagdebugskygray"] = "true" }) == 1,
+            "Liga/desliga vira switch e confere sem diferenciar maiúsculas.");
+
+        Assert(PilotStrap.FreeStyle.Graphics.FlagProfiles.CleanName("  Treino 1 ") == "Treino 1", "Nome de perfil é aparado.");
+        Assert(new[] { "", "..\\x", "a/b", "a.b", new string('a', 41) }.All(n => PilotStrap.FreeStyle.Graphics.FlagProfiles.CleanName(n) is null),
+            "Nome de perfil com caminho, ponto ou longo demais é recusado.");
+        var pfEnv = new IsolatedEnvironment("PilotStrapFreeStyleProfileTest", tempBase);
+        PilotStrap.FreeStyle.Graphics.FlagProfiles.Save(pfEnv, "Treino", new Dictionary<string, string> { ["FFlagDebugSkyGray"] = "True" });
+        File.WriteAllText(Path.Combine(PilotStrap.FreeStyle.Graphics.FlagProfiles.Folder(pfEnv), "Mexido.json"), "{\"FFlagForaDaLista\": \"True\", \"FIntDebugForceMSAASamples\": 4}");
+        var pfLoaded = PilotStrap.FreeStyle.Graphics.FlagProfiles.Load(pfEnv, "Mexido", PilotStrap.FreeStyle.Graphics.FreeStyleVisualProfiles.RobloxAllowedFlags);
+        Assert(PilotStrap.FreeStyle.Graphics.FlagProfiles.List(pfEnv).SequenceEqual(new[] { "Mexido", "Treino" })
+               && pfLoaded.Accepted.Count == 1 && pfLoaded.Ignored.Single().Name == "FFlagForaDaLista",
+            "Perfil salva, lista e, ao carregar, passa pela allowlist.");
+        PilotStrap.FreeStyle.Graphics.FlagProfiles.Delete(pfEnv, "Mexido");
+        Assert(PilotStrap.FreeStyle.Graphics.FlagProfiles.List(pfEnv).SequenceEqual(new[] { "Treino" }), "Apagar perfil some da lista.");
+    }
+
+    // 39. Roblox Studio (bootstrapper completo) e código de perfil PS1-...
+    {
+        Assert(PackageDirectoryMap.ResolveRelativeDirectory("RobloxApp.zip") == "" && PackageDirectoryMap.ResolveRelativeDirectory("RobloxStudio.zip") is null,
+            "Mapa do jogo continua o mesmo e não conhece pacotes do Studio.");
+        foreach (var (pkg, dir) in new[] { ("RobloxStudio.zip", ""), ("Libraries.zip", ""), ("BuiltInPlugins.zip", "BuiltInPlugins"), ("ApplicationConfig.zip", "ApplicationConfig"), ("shaders.zip", "shaders") })
+        {
+            Assert(PackageDirectoryMap.ResolveRelativeDirectory(pkg, PackageDirectoryMap.Studio) == dir, $"Studio extrai {pkg} em '{dir}'.");
+        }
+        Assert(PackageDirectoryMap.ResolveRelativeDirectory("RobloxApp.zip", PackageDirectoryMap.Studio) is null, "Studio não extrai o exe do jogo.");
+        Assert(RobloxBinary.Studio.VersionEndpoints.All(u => u.EndsWith("/WindowsStudio64")) && RobloxBinary.Player.VersionEndpoints.All(u => u.EndsWith("/WindowsPlayer"))
+               && RobloxDeploymentClient.VersionEndpoints.SequenceEqual(RobloxBinary.Player.VersionEndpoints),
+            "Cada binário consulta a própria versão; o padrão segue sendo o jogo.");
+
+        var stMain = new IsolatedEnvironment("PilotStrapFreeStyleStudioTest", tempBase);
+        var stEnv = PilotStrap.FreeStyle.Studio.StudioSupport.CreateEnvironment(stMain);
+        Assert(stEnv.RootDirectory == Path.Combine(stMain.RootDirectory, "Studio") && stEnv.VersionsDirectory != stMain.VersionsDirectory,
+            "Studio fica numa subpasta com Versions próprio (limpeza do jogo não apaga o Studio).");
+
+        var stB = PilotStrap.FreeStyle.Studio.StudioSupport.BuildArguments;
+        Assert(stB("roblox-studio:1+launchmode:edit+task:EditPlace").SequenceEqual(new[] { "roblox-studio:1+launchmode:edit+task:EditPlace" })
+               && stB("roblox-studio-auth:abc").Count == 1, "Link do Studio vai inteiro.");
+        var stPlace = Path.Combine(tempBase, "mapa teste.rbxl");
+        File.WriteAllText(stPlace, "x");
+        Assert(stB(stPlace).SequenceEqual(new[] { "-task", "EditFile", "-localPlaceFile", stPlace }), "Arquivo .rbxl abre com -task EditFile.");
+        Assert(stB(null).Count == 0 && stB("-script evil") .Count == 0 && stB("x.rbxl").Count == 0 && stB(stPlace + "\n-x").Count == 0
+               && stB(Path.Combine(tempBase, "naoexiste.rbxl")).Count == 0, "Lixo, caminho relativo ou inexistente abre o Studio vazio.");
+
+        var stS = new PilotStrap.FreeStyle.Studio.StudioSettings { InstalledVersionHash = "version-abc" };
+        Assert(PilotStrap.FreeStyle.Studio.StudioSupport.PickInstalledVersion(stS, true, true) == "version-abc"
+               && PilotStrap.FreeStyle.Studio.StudioSupport.PickInstalledVersion(stS, true, false) is null
+               && PilotStrap.FreeStyle.Studio.StudioSupport.PickInstalledVersion(stS, false, true) is null,
+            "Com o Studio aberto usa a versão instalada; senão consulta a nova.");
+
+        stS.Flags["FFlagQualquerCoisaDoStudio"] = "True";
+        PilotStrap.FreeStyle.Studio.StudioSupport.Save(stEnv, stS);
+        Assert(PilotStrap.FreeStyle.Studio.StudioSupport.Load(stEnv).Flags["fflagqualquercoisadostudio"] == "True", "Flags do Studio salvam e voltam (sem diferenciar maiúsculas).");
+
+        var none = new HashSet<string>();
+        Assert(PilotStrap.FreeStyle.Graphics.CustomFlagEditor.Validate("FFlagForaDaLista", "True", none, out _, out _) is not null
+               && PilotStrap.FreeStyle.Graphics.CustomFlagEditor.Validate("FFlagForaDaLista", "True", none, out _, out _, anyValidName: true) is null
+               && PilotStrap.FreeStyle.Graphics.CustomFlagEditor.Validate("FFlag Com Espaco", "True", none, out _, out _, anyValidName: true) is not null
+               && PilotStrap.FreeStyle.Graphics.CustomFlagEditor.Validate("FFlagX", "talvez", none, out _, out _, anyValidName: true) is not null,
+            "No Studio qualquer nome bem formado entra, mas o valor ainda é conferido.");
+
+        Assert(ProtocolHandlerRegistrar.StudioCommand("C:\\p\\PilotStrap.exe") == "\"C:\\p\\PilotStrap.exe\" --studio \"%1\"", "Comando do protocolo do Studio.");
+        Assert(PilotStrap.FreeStyle.MainWindow.DescribeHandler("\"C:\\x y\\Voidstrap.exe\" -studio \"%1\"") == "Voidstrap"
+               && PilotStrap.FreeStyle.MainWindow.DescribeHandler("C:\\b\\Bloxstrap.exe %1") == "Bloxstrap", "Nome do programa que abre o Studio hoje.");
+        Assert(LaunchArguments.ValueAfter(new[] { "--studio", "roblox-studio:1" }, "--studio") == "roblox-studio:1"
+               && LaunchArguments.ValueAfter(new[] { "--studio" }, "--studio") is null, "Valor depois de --studio.");
+
+        var scFlags = new Dictionary<string, string> { ["FFlagDebugSkyGray"] = "True", ["FIntDebugForceMSAASamples"] = "4" };
+        var scCode = PilotStrap.FreeStyle.Graphics.FlagProfiles.ToShareCode(scFlags);
+        var scBack = PilotStrap.FreeStyle.Graphics.FlagProfiles.FromShareCode("  " + scCode + "\n", PilotStrap.FreeStyle.Graphics.FreeStyleVisualProfiles.RobloxAllowedFlags);
+        Assert(scCode.StartsWith("PS1-") && !scCode.Contains('=') && !scCode.Contains('+') && !scCode.Contains('/')
+               && scBack.Accepted.Count == 2 && scBack.Accepted["FIntDebugForceMSAASamples"] == "4", "Código PS1 vai e volta (base64url, aceita espaço em volta).");
+        var scForeign = PilotStrap.FreeStyle.Graphics.FlagProfiles.ToShareCode(new Dictionary<string, string> { ["FFlagForaDaLista"] = "True" });
+        Assert(PilotStrap.FreeStyle.Graphics.FlagProfiles.FromShareCode(scForeign, PilotStrap.FreeStyle.Graphics.FreeStyleVisualProfiles.RobloxAllowedFlags).Accepted.Count == 0
+               && PilotStrap.FreeStyle.Graphics.FlagProfiles.FromShareCode(scForeign, none, anyValidName: true).Accepted.Count == 1,
+            "Código do jogo passa pela allowlist; no Studio aceita qualquer nome.");
+        Assert(new[] { null, "", "PS1-", "PS1-!!!", "XX1-abc", scCode[..^4] }.All(c => PilotStrap.FreeStyle.Graphics.FlagProfiles.FromShareCode(c, none, true).Accepted.Count == 0),
+            "Código vazio, quebrado ou de outro prefixo não importa nada (sem exceção).");
+        using (var bombMs = new MemoryStream())
+        {
+            using (var z = new DeflateStream(bombMs, CompressionLevel.SmallestSize, leaveOpen: true))
+            {
+                z.Write(System.Text.Encoding.UTF8.GetBytes("{\"FFlagA\":\"" + new string('1', 200_000) + "\"}"));
+            }
+
+            var bomb = "PS1-" + Convert.ToBase64String(bombMs.ToArray()).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            Assert(PilotStrap.FreeStyle.Graphics.FlagProfiles.FromShareCode(bomb, none, true).Accepted.Count == 0, "Código que descomprime demais é recusado.");
+        }
+    }
+
     // 17. Metadados de versão dos executáveis (estúdio dead pilot e versão de cada edição)
     foreach (var (asm, expectedVersion, studio) in new[]
              {
                  (typeof(LeaguesHardcodedPolicy).Assembly, "1.3.0", "dead pilot"),
                  (typeof(SafeZipExtractor).Assembly, "1.3.0", "dead pilot"),
-                 (typeof(FreeStyleEditionPolicy).Assembly, "1.9.0", "dead pilot")
+                 (typeof(FreeStyleEditionPolicy).Assembly, "1.10.0", "dead pilot")
              })
     {
         var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(asm.Location);

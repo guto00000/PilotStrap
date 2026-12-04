@@ -59,7 +59,8 @@ public static class CustomFlagEditor
     }
 
     /// <summary>Confere nome e valor. Devolve null se estiver ok (com nome/valor normalizados), senão o motivo.</summary>
-    public static string? Validate(string? name, string? value, IReadOnlySet<string> allowed, out string canonicalName, out string normalizedValue)
+    /// <param name="anyValidName">Studio: aceita qualquer nome de flag bem formado (a allowlist do Roblox não vale lá).</param>
+    public static string? Validate(string? name, string? value, IReadOnlySet<string> allowed, out string canonicalName, out string normalizedValue, bool anyValidName = false)
     {
         canonicalName = string.Empty;
         normalizedValue = string.Empty;
@@ -68,12 +69,19 @@ public static class CustomFlagEditor
             return "Escolha uma flag da lista.";
         }
 
-        if (Reserved.TryGetValue(name.Trim(), out var why))
+        if (anyValidName)
+        {
+            if (!LiveFlagAllowlist.IsValidFlagName(name.Trim()))
+            {
+                return $"{name.Trim()} não parece nome de flag (ex.: FFlagAlgumaCoisa, DFIntAlgumaCoisa).";
+            }
+        }
+        else if (Reserved.TryGetValue(name.Trim(), out var why))
         {
             return $"{name.Trim()} não pode ser mudada aqui: {why}.";
         }
 
-        var canonical = CanonicalName(name, allowed);
+        var canonical = anyValidName ? name.Trim() : CanonicalName(name, allowed);
         if (canonical is null)
         {
             return $"{name.Trim()} não está na lista de flags que o Roblox aceita (ele ignoraria).";
@@ -124,7 +132,7 @@ public static class CustomFlagEditor
     /// Lê um JSON de flags (formato do ClientAppSettings.json / Bloxstrap: {"Nome": valor}). Valores podem vir como
     /// texto, número ou true/false. O que não está na lista ou tem valor errado vai para <c>Ignored</c> com o motivo.
     /// </summary>
-    public static FlagImportResult Import(string? json, IReadOnlySet<string> allowed)
+    public static FlagImportResult Import(string? json, IReadOnlySet<string> allowed, bool anyValidName = false)
     {
         var accepted = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var ignored = new List<IgnoredFlag>();
@@ -170,7 +178,7 @@ public static class CustomFlagEditor
                     continue;
                 }
 
-                var error = Validate(prop.Name, raw, allowed, out var canonical, out var normalized);
+                var error = Validate(prop.Name, raw, allowed, out var canonical, out var normalized, anyValidName);
                 if (error is null)
                 {
                     accepted[canonical] = normalized;

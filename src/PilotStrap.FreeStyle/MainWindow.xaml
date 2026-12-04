@@ -92,6 +92,7 @@
                             <RadioButton x:Name="NavFlags" Content="FFlags" GroupName="MainNav" Checked="OnNavChanged" Style="{StaticResource PilotTopTabStyle}" />
                             <RadioButton x:Name="NavReShade" Content="Visual e mods" GroupName="MainNav" Checked="OnNavChanged" Style="{StaticResource PilotTopTabStyle}" />
                             <RadioButton x:Name="NavGraphics" Content="Otimização" GroupName="MainNav" Checked="OnNavChanged" Style="{StaticResource PilotTopTabStyle}" />
+                            <RadioButton x:Name="NavStudio" Content="Studio" GroupName="MainNav" Checked="OnNavChanged" Style="{StaticResource PilotTopTabStyle}" />
                         </StackPanel>
                         <ContentControl x:Name="SearchHost" Grid.Column="1" Width="240" VerticalAlignment="Center" Focusable="False" />
                     </Grid>
@@ -425,12 +426,82 @@
                             </Border>
                         </StackPanel>
 
-                        <!-- ========== FastFlags (JSON) ========== -->
+                        <!-- ========== FastFlags (ajustes + editor + perfis, no estilo Voidstrap) ========== -->
                         <StackPanel x:Name="SectionFlags" Visibility="Collapsed">
-                            <TextBlock Text="Suas FastFlags" Style="{StaticResource PilotSectionHeaderText}" />
+                            <DockPanel>
+                                <Border DockPanel.Dock="Right" Style="{StaticResource PilotChipStyle}" Margin="0,0,0,6">
+                                    <TextBlock x:Name="AllowlistChipText" FontSize="11" Foreground="{StaticResource AmberAccentBrush}" />
+                                </Border>
+                                <TextBlock Text="Ajustes de flags" Style="{StaticResource PilotSectionHeaderText}" />
+                            </DockPanel>
+                            <TextBlock Text="Escolha em português e o PilotStrap escreve a flag certa. &quot;Do visual&quot; segue o visual escolhido em Otimização." Style="{StaticResource PilotSettingDescText}" Margin="0,-4,0,10" />
+                            <ItemsControl x:Name="FlagTweakList" Margin="0,0,0,18" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource PilotSettingRowStyle}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Style="{StaticResource PilotRowIconBoxStyle}">
+                                                    <TextBlock Text="{Binding Icon}" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                                    <DockPanel>
+                                                        <Border DockPanel.Dock="Left" Visibility="{Binding ChipVisibility}" Background="{StaticResource AccentSoftBrush}" CornerRadius="9" Padding="8,1" Margin="0,0,8,0" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding ChipText}" FontSize="10" Foreground="{StaticResource AmberAccentBrush}" />
+                                                        </Border>
+                                                        <TextBlock Text="{Binding Title}" Style="{StaticResource PilotSettingTitleText}" />
+                                                    </DockPanel>
+                                                    <TextBlock Text="{Binding Description}" Style="{StaticResource PilotSettingDescText}" />
+                                                </StackPanel>
+                                                <ComboBox Grid.Column="2" Width="210" VerticalAlignment="Center" Visibility="{Binding ComboVisibility}" ItemsSource="{Binding Labels}"
+                                                          SelectedIndex="{Binding SelectedIndex, Mode=OneWay}" Tag="{Binding}" SelectionChanged="OnFlagTweakChanged"
+                                                          AutomationProperties.Name="{Binding Title}" />
+                                                <CheckBox Grid.Column="2" VerticalAlignment="Center" Visibility="{Binding ToggleVisibility}" IsChecked="{Binding IsOn, Mode=OneWay}" Tag="{Binding}"
+                                                          Checked="OnFlagTweakToggled" Unchecked="OnFlagTweakToggled" AutomationProperties.Name="{Binding Title}" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBlock Text="Editor de flags" Style="{StaticResource PilotSectionHeaderText}" />
                             <Border Style="{StaticResource PilotCardStyle}" Margin="0,0,0,18">
                                 <StackPanel>
-                                    <TextBlock Text="Adicione flags extras. Só dá para escolher nomes da lista que o Roblox aceita, e o valor é conferido antes de salvar." Style="{StaticResource PilotSettingDescText}" Margin="0,0,0,12" />
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid Width="340" HorizontalAlignment="Left" Margin="0,0,12,0">
+                                            <TextBox x:Name="FlagSearchBox" Style="{StaticResource PilotInputBoxStyle}" TextChanged="OnFlagSearchChanged" AutomationProperties.Name="Procurar flag" />
+                                            <TextBlock x:Name="FlagSearchPlaceholder" Text="Procurar flag…" IsHitTestVisible="False" Margin="23,0,0,0" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource TextSubtleBrush}" />
+                                        </Grid>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                            <Button Click="OnImportCustomFlags" Style="{StaticResource PilotSecondaryButtonStyle}" ToolTip="Cole um JSON {&quot;Flag&quot;: valor} copiado de outro bootstrapper (Bloxstrap, Fishstrap, Voidstrap...)">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="&#xE77F;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                    <TextBlock Text="Importar JSON" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Click="OnExportCustomFlags" Style="{StaticResource PilotSecondaryButtonStyle}" Margin="8,0,0,0" ToolTip="Copia as suas flags como JSON">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                    <TextBlock Text="Exportar" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Click="OnClearCustomFlags" Style="{StaticResource PilotSecondaryButtonStyle}" Margin="8,0,0,0" ToolTip="Apaga as flags que você adicionou (pede confirmação)">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="&#xE777;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                    <TextBlock Text="Voltar ao padrão" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -440,11 +511,11 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <Grid>
-                                            <TextBox x:Name="CustomFlagNameBox" Style="{StaticResource PilotInputBoxStyle}" FontFamily="Cascadia Mono, Consolas" TextChanged="OnCustomFlagNameChanged" PreviewKeyDown="OnCustomFlagNameKeyDown" />
-                                            <TextBlock x:Name="CustomFlagNamePlaceholder" Text="Nome da flag (comece a digitar)" IsHitTestVisible="False" Margin="23,0,0,0" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource TextSubtleBrush}" />
+                                            <TextBox x:Name="CustomFlagNameBox" Style="{StaticResource PilotInputBoxStyle}" FontFamily="Cascadia Mono, Consolas" TextChanged="OnCustomFlagNameChanged" PreviewKeyDown="OnCustomFlagNameKeyDown" AutomationProperties.Name="Nome da flag" />
+                                            <TextBlock x:Name="CustomFlagNamePlaceholder" Text="Nova flag: comece a digitar o nome" IsHitTestVisible="False" Margin="23,0,0,0" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource TextSubtleBrush}" />
                                         </Grid>
                                         <Grid Grid.Column="2">
-                                            <TextBox x:Name="CustomFlagValueBox" Style="{StaticResource PilotInputBoxStyle}" FontFamily="Cascadia Mono, Consolas" KeyDown="OnCustomFlagValueKeyDown" TextChanged="OnCustomFlagValueChanged" />
+                                            <TextBox x:Name="CustomFlagValueBox" Style="{StaticResource PilotInputBoxStyle}" FontFamily="Cascadia Mono, Consolas" KeyDown="OnCustomFlagValueKeyDown" TextChanged="OnCustomFlagValueChanged" AutomationProperties.Name="Valor da flag" />
                                             <TextBlock x:Name="CustomFlagValuePlaceholder" Text="Valor" IsHitTestVisible="False" Margin="23,0,0,0" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource TextSubtleBrush}" />
                                         </Grid>
                                         <Button Grid.Column="4" Click="OnAddCustomFlag" Style="{StaticResource PilotPrimaryButtonStyle}">
@@ -481,29 +552,45 @@
                                             </Style>
                                         </ListBox.ItemContainerStyle>
                                     </ListBox>
-                                    <TextBlock x:Name="CustomFlagHintText" FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" Text="Exemplo: FFlagDebugGraphicsPreferD3D11 = True." />
+                                    <TextBlock x:Name="CustomFlagHintText" FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" Text="Só aparecem nomes da lista que o Roblox aceita; o valor é conferido antes de salvar." />
 
-                                    <TextBlock x:Name="CustomFlagEmptyText" Text="Você ainda não adicionou nenhuma flag." FontSize="12" Foreground="{StaticResource TextSubtleBrush}" Margin="0,14,0,0" />
-                                    <ItemsControl x:Name="CustomFlagList" Margin="0,12,0,0">
+                                    <!-- Cabeçalho da tabela -->
+                                    <Grid Margin="12,16,6,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="110" />
+                                            <ColumnDefinition Width="100" />
+                                            <ColumnDefinition Width="60" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="FLAG" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextSubtleBrush}" />
+                                        <TextBlock Grid.Column="1" Text="VALOR" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextSubtleBrush}" />
+                                        <TextBlock Grid.Column="2" Text="ORIGEM" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextSubtleBrush}" />
+                                    </Grid>
+                                    <TextBlock x:Name="CustomFlagEmptyText" Text="Nenhuma flag com esse nome." FontSize="12" Foreground="{StaticResource TextSubtleBrush}" Margin="12,6,0,6" Visibility="Collapsed" />
+                                    <ItemsControl x:Name="CustomFlagList" Focusable="False">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Border Background="{StaticResource SlateElevatedBrush}" CornerRadius="6" Padding="12,7,6,7" Margin="0,0,0,6">
+                                                <Border Background="{StaticResource SlateElevatedBrush}" CornerRadius="6" Padding="12,7,6,7" Margin="0,0,0,4">
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="Auto" />
-                                                            <ColumnDefinition Width="Auto" />
-                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="110" />
+                                                            <ColumnDefinition Width="100" />
+                                                            <ColumnDefinition Width="30" />
+                                                            <ColumnDefinition Width="30" />
                                                         </Grid.ColumnDefinitions>
-                                                        <StackPanel VerticalAlignment="Center">
+                                                        <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
                                                             <TextBlock Text="{Binding Name}" FontFamily="Cascadia Mono, Consolas" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
-                                                            <TextBlock Text="{Binding Note}" FontSize="11" Foreground="{StaticResource CoralAccentBrush}" Visibility="{Binding NoteVisibility}" />
+                                                            <TextBlock Text="{Binding Note}" FontSize="11" Foreground="{StaticResource CoralAccentBrush}" Visibility="{Binding NoteVisibility}" TextWrapping="Wrap" />
                                                         </StackPanel>
-                                                        <TextBlock Grid.Column="1" Text="{Binding Value}" FontFamily="Cascadia Mono, Consolas" FontSize="12" Foreground="{StaticResource AmberAccentBrush}" VerticalAlignment="Center" Margin="12,0,8,0" MaxWidth="220" TextTrimming="CharacterEllipsis" ToolTip="{Binding Value}" />
-                                                        <Button AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}" Grid.Column="2" Click="OnEditCustomFlag" Tag="{Binding Name}" Style="{StaticResource PilotLinkButtonStyle}" ToolTip="Editar valor" Padding="6,2">
+                                                        <TextBlock Grid.Column="1" Text="{Binding Value}" FontFamily="Cascadia Mono, Consolas" FontSize="12" Foreground="{StaticResource AmberAccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Value}" />
+                                                        <Border Grid.Column="2" HorizontalAlignment="Left" VerticalAlignment="Center" CornerRadius="9" Padding="8,1" Background="{Binding OriginBackground}">
+                                                            <TextBlock Text="{Binding Origin}" FontSize="10" Foreground="{Binding OriginForeground}" />
+                                                        </Border>
+                                                        <Button AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}" Grid.Column="3" Click="OnEditCustomFlag" Tag="{Binding Name}" Style="{StaticResource PilotLinkButtonStyle}" ToolTip="Editar valor" Padding="6,2" Visibility="{Binding EditVisibility}">
                                                             <TextBlock Text="&#xE70F;" FontFamily="{StaticResource PilotIconFont}" FontSize="12" />
                                                         </Button>
-                                                        <Button AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}" Grid.Column="3" Click="OnRemoveCustomFlag" Tag="{Binding Name}" Style="{StaticResource PilotLinkButtonStyle}" ToolTip="Remover" Padding="6,2">
+                                                        <Button AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}" Grid.Column="4" Click="OnRemoveCustomFlag" Tag="{Binding Name}" Style="{StaticResource PilotLinkButtonStyle}" ToolTip="Remover (volta ao visual)" Padding="6,2" Visibility="{Binding RemoveVisibility}">
                                                             <TextBlock Text="&#xE711;" FontFamily="{StaticResource PilotIconFont}" FontSize="12" />
                                                         </Button>
                                                     </Grid>
@@ -511,43 +598,240 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
-                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                        <Button Click="OnImportCustomFlags" Style="{StaticResource PilotSecondaryButtonStyle}" ToolTip="Cole um JSON {&quot;Flag&quot;: valor} copiado de outro bootstrapper">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="&#xE77F;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                                <TextBlock Text="Importar da área de transferência" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </Button>
-                                        <Button Click="OnExportCustomFlags" Style="{StaticResource PilotSecondaryButtonStyle}" Margin="8,0,0,0">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                                <TextBlock Text="Copiar as minhas" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </Button>
-                                        <Button Click="OnClearCustomFlags" Style="{StaticResource PilotSecondaryButtonStyle}" Margin="8,0,0,0" ToolTip="Apaga as flags que você adicionou (pede confirmação)">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="&#xE777;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                                <TextBlock Text="Voltar ao padrão" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </Button>
-                                    </StackPanel>
+                                    <TextBlock Text="Visual = vem do visual escolhido em Otimização · Sua = você mudou (vale mais que o visual) · FPS = limite da aba Otimização." FontSize="11" Foreground="{StaticResource TextSubtleBrush}" TextWrapping="Wrap" Margin="2,8,0,0" />
                                 </StackPanel>
                             </Border>
 
-                            <TextBlock Text="O que o PilotStrap manda para o Roblox" Style="{StaticResource PilotSectionHeaderText}" />
+                            <TextBlock Text="Perfis de flags" Style="{StaticResource PilotSectionHeaderText}" />
+                            <Border Style="{StaticResource PilotSettingsGroupStyle}">
+                                <StackPanel>
+                                    <Border Style="{StaticResource PilotSettingRowStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource PilotRowIconBoxStyle}">
+                                                <TextBlock Text="&#xE8F1;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                                <TextBlock Text="Carregar um perfil" Style="{StaticResource PilotSettingTitleText}" />
+                                                <TextBlock x:Name="ProfileHintText" Text="Troca todas as suas flags pelas do perfil (ex.: Treino, Gravação)." Style="{StaticResource PilotSettingDescText}" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <ComboBox x:Name="ProfileCombo" Width="190" AutomationProperties.Name="Perfil de flags" />
+                                                <Button Click="OnLoadProfile" Style="{StaticResource PilotSecondaryButtonStyle}" Margin="8,0,0,0" Content="Carregar" />
+                                                <Button Click="OnDeleteProfile" Style="{StaticResource PilotSecondaryButtonStyle}" Margin="8,0,0,0" ToolTip="Apagar perfil" AutomationProperties.Name="Apagar perfil">
+                                                    <TextBlock Text="&#xE74D;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" />
+                                                </Button>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource PilotSettingRowLastStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource PilotRowIconBoxStyle}">
+                                                <TextBlock Text="&#xE74E;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                                <TextBlock Text="Salvar as atuais como perfil" Style="{StaticResource PilotSettingTitleText}" />
+                                                <TextBlock Text="Guarda as suas flags (e as escolhas dos ajustes) com um nome." Style="{StaticResource PilotSettingDescText}" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Grid Width="190">
+                                                    <TextBox x:Name="ProfileNameBox" Style="{StaticResource PilotInputBoxStyle}" MaxLength="40" TextChanged="OnProfileNameChanged" KeyDown="OnProfileNameKeyDown" AutomationProperties.Name="Nome do perfil" />
+                                                    <TextBlock x:Name="ProfileNamePlaceholder" Text="Nome do perfil" IsHitTestVisible="False" Margin="23,0,0,0" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource TextSubtleBrush}" />
+                                                </Grid>
+                                                <Button Click="OnSaveProfile" Style="{StaticResource PilotSecondaryButtonStyle}" Margin="8,0,0,0" Content="Salvar" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource PilotSettingRowLastStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource PilotRowIconBoxStyle}">
+                                                <TextBlock Text="&#xE72D;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                                <TextBlock Text="Compartilhar por código" Style="{StaticResource PilotSettingTitleText}" />
+                                                <TextBlock Text="Vira um código PS1-... para mandar no Discord. Quem cola recebe as flags (só as que o Roblox aceita)." Style="{StaticResource PilotSettingDescText}" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Click="OnCopyShareCode" Style="{StaticResource PilotSecondaryButtonStyle}" Content="Copiar código" />
+                                                <Button Click="OnPasteShareCode" Style="{StaticResource PilotSecondaryButtonStyle}" Margin="8,0,0,0" Content="Colar código" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <DockPanel Margin="0,6,0,0">
+                                <Button x:Name="JsonToggleButton" DockPanel.Dock="Right" Click="OnToggleJson" Style="{StaticResource PilotLinkButtonStyle}" Content="Mostrar o JSON" VerticalAlignment="Center" />
+                                <TextBlock Text="O que o PilotStrap manda para o Roblox" Style="{StaticResource PilotSectionHeaderText}" />
+                            </DockPanel>
                             <Border Style="{StaticResource PilotCardStyle}">
                                 <StackPanel>
-                                    <TextBlock Text="Para curiosos e para tirar dúvidas: este é o ClientAppSettings.json que o FreeStyle gera a partir das suas escolhas. Você não precisa mexer aqui." Style="{StaticResource PilotSettingDescText}" Margin="0,0,0,8" />
-                                    <TextBlock x:Name="AllowlistStatusText" FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
-                                    <TextBox x:Name="JsonPreviewBox" Height="330" Style="{StaticResource PilotCodeBoxStyle}" Foreground="{StaticResource AmberAccentBrush}" />
-                                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-                                        <Button Click="OnCopyJson" Style="{StaticResource PilotSecondaryButtonStyle}">
+                                    <TextBlock Text="Para curiosos e para tirar dúvidas: este é o ClientAppSettings.json gerado a partir das suas escolhas. Você não precisa mexer aqui." Style="{StaticResource PilotSettingDescText}" Margin="0,0,0,8" />
+                                    <TextBlock x:Name="AllowlistStatusText" FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                                    <StackPanel x:Name="JsonPreviewPanel" Visibility="Collapsed" Margin="0,12,0,0">
+                                        <TextBox x:Name="JsonPreviewBox" Height="330" Style="{StaticResource PilotCodeBoxStyle}" Foreground="{StaticResource AmberAccentBrush}" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                                            <Button Click="OnCopyJson" Style="{StaticResource PilotSecondaryButtonStyle}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                    <TextBlock Text="Copiar JSON" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- ========== Roblox Studio (bootstrapper do Studio, como o Voidstrap) ========== -->
+                        <StackPanel x:Name="SectionStudio" Visibility="Collapsed">
+                            <DockPanel>
+                                <Border DockPanel.Dock="Right" Style="{StaticResource PilotChipStyle}" Margin="0,0,0,6">
+                                    <TextBlock x:Name="StudioVersionChip" FontSize="11" Foreground="{StaticResource AmberAccentBrush}" />
+                                </Border>
+                                <TextBlock Text="Roblox Studio" Style="{StaticResource PilotSectionHeaderText}" />
+                            </DockPanel>
+                            <TextBlock Text="O PilotStrap baixa o Studio oficial da Roblox (pacotes conferidos por MD5) numa pasta própria e abre com as suas flags." Style="{StaticResource PilotSettingDescText}" Margin="0,-4,0,10" />
+                            <Border Style="{StaticResource PilotSettingsGroupStyle}">
+                                <StackPanel>
+                                    <Border Style="{StaticResource PilotSettingRowStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource PilotRowIconBoxStyle}">
+                                                <TextBlock Text="&#xE943;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                                <TextBlock Text="Abrir o Roblox Studio" Style="{StaticResource PilotSettingTitleText}" />
+                                                <TextBlock x:Name="StudioStatusText" Text="Na primeira vez baixa uns 560 MB (ocupa ~1 GB); depois só atualiza quando a Roblox lança versão nova." Style="{StaticResource PilotSettingDescText}" />
+                                            </StackPanel>
+                                            <Button x:Name="StudioLaunchButton" Grid.Column="2" Click="OnLaunchStudio" Style="{StaticResource PilotPrimaryButtonStyle}" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="&#xE768;" FontFamily="{StaticResource PilotIconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                    <TextBlock Text="Abrir Studio" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource PilotSettingRowLastStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource PilotRowIconBoxStyle}">
+                                                <TextBlock Text="&#xE71B;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                                <TextBlock Text="Abrir links e arquivos do Studio pelo PilotStrap" Style="{StaticResource PilotSettingTitleText}" />
+                                                <TextBlock x:Name="StudioProtocolText" Style="{StaticResource PilotSettingDescText}" />
+                                            </StackPanel>
+                                            <Button x:Name="StudioProtocolButton" Grid.Column="2" Click="OnRegisterStudioProtocol" Style="{StaticResource PilotSecondaryButtonStyle}" VerticalAlignment="Center" Content="Usar o PilotStrap" />
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Text="Flags do Studio" Style="{StaticResource PilotSectionHeaderText}" />
+                            <Border Style="{StaticResource PilotCardStyle}" Margin="0,0,0,18">
+                                <StackPanel>
+                                    <TextBlock Text="A lista de flags permitidas do jogo não vale no Studio: qualquer flag funciona. Flag errada pode travar o Studio; se acontecer, é só remover aqui." Style="{StaticResource PilotSettingDescText}" Margin="0,0,0,12" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="150" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid>
+                                            <TextBox x:Name="StudioFlagNameBox" Style="{StaticResource PilotInputBoxStyle}" FontFamily="Cascadia Mono, Consolas" TextChanged="OnStudioFlagTextChanged" AutomationProperties.Name="Nome da flag do Studio" />
+                                            <TextBlock x:Name="StudioFlagNamePlaceholder" Text="Nome da flag (ex.: FFlagAlgumaCoisa)" IsHitTestVisible="False" Margin="23,0,0,0" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource TextSubtleBrush}" />
+                                        </Grid>
+                                        <Grid Grid.Column="2">
+                                            <TextBox x:Name="StudioFlagValueBox" Style="{StaticResource PilotInputBoxStyle}" FontFamily="Cascadia Mono, Consolas" TextChanged="OnStudioFlagTextChanged" KeyDown="OnStudioFlagValueKeyDown" AutomationProperties.Name="Valor da flag do Studio" />
+                                            <TextBlock x:Name="StudioFlagValuePlaceholder" Text="Valor" IsHitTestVisible="False" Margin="23,0,0,0" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource TextSubtleBrush}" />
+                                        </Grid>
+                                        <Button Grid.Column="4" Click="OnAddStudioFlag" Style="{StaticResource PilotPrimaryButtonStyle}">
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                                <TextBlock Text="Copiar JSON" VerticalAlignment="Center" />
+                                                <TextBlock Text="&#xE710;" FontFamily="{StaticResource PilotIconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <TextBlock Text="Adicionar" VerticalAlignment="Center" />
                                             </StackPanel>
                                         </Button>
-                                    </StackPanel>
+                                    </Grid>
+                                    <TextBlock x:Name="StudioFlagHintText" FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" Text="O valor é conferido pelo tipo (FFlag = True/False, FInt = número)." />
+                                    <Grid Margin="12,16,6,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="160" />
+                                            <ColumnDefinition Width="60" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="FLAG" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextSubtleBrush}" />
+                                        <TextBlock Grid.Column="1" Text="VALOR" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextSubtleBrush}" />
+                                    </Grid>
+                                    <TextBlock x:Name="StudioFlagEmptyText" Text="Nenhuma flag no Studio ainda." FontSize="12" Foreground="{StaticResource TextSubtleBrush}" Margin="12,6,0,6" />
+                                    <ItemsControl x:Name="StudioFlagList" Focusable="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{StaticResource SlateElevatedBrush}" CornerRadius="6" Padding="12,7,6,7" Margin="0,0,0,4">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="160" />
+                                                            <ColumnDefinition Width="30" />
+                                                            <ColumnDefinition Width="30" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="{Binding Key}" FontFamily="Cascadia Mono, Consolas" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding Key}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding Value}" FontFamily="Cascadia Mono, Consolas" FontSize="12" Foreground="{StaticResource AmberAccentBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Value}" />
+                                                        <Button AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}" Grid.Column="2" Click="OnEditStudioFlag" Tag="{Binding Key}" Style="{StaticResource PilotLinkButtonStyle}" ToolTip="Editar valor" Padding="6,2">
+                                                            <TextBlock Text="&#xE70F;" FontFamily="{StaticResource PilotIconFont}" FontSize="12" />
+                                                        </Button>
+                                                        <Button AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}" Grid.Column="3" Click="OnRemoveStudioFlag" Tag="{Binding Key}" Style="{StaticResource PilotLinkButtonStyle}" ToolTip="Remover" Padding="6,2">
+                                                            <TextBlock Text="&#xE711;" FontFamily="{StaticResource PilotIconFont}" FontSize="12" />
+                                                        </Button>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <WrapPanel Margin="0,8,0,0">
+                                        <Button Click="OnImportStudioFlags" Style="{StaticResource PilotSecondaryButtonStyle}" Margin="0,0,8,0" ToolTip="Cole um JSON {&quot;Flag&quot;: valor} ou um código PS1-...">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE77F;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <TextBlock Text="Colar JSON ou código" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Click="OnCopyStudioCode" Style="{StaticResource PilotSecondaryButtonStyle}" Margin="0,0,8,0" ToolTip="Copia um código PS1-... para mandar no Discord">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE72D;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <TextBlock Text="Copiar código" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Click="OnClearStudioFlags" Style="{StaticResource PilotSecondaryButtonStyle}" ToolTip="Apaga todas as flags do Studio (pede confirmação)">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE777;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <TextBlock Text="Apagar todas" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </WrapPanel>
                                 </StackPanel>
                             </Border>
                         </StackPanel>

@@ -14,11 +14,7 @@ namespace PilotStrap.Core.Deployment;
 /// </summary>
 public sealed class RobloxDeploymentClient : IDisposable
 {
-    public static readonly IReadOnlyList<string> VersionEndpoints = new[]
-    {
-        "https://clientsettingscdn.roblox.com/v2/client-version/WindowsPlayer",
-        "https://clientsettings.roblox.com/v2/client-version/WindowsPlayer"
-    };
+    public static IReadOnlyList<string> VersionEndpoints => RobloxBinary.Player.VersionEndpoints;
 
     /// <summary>Espelhos oficiais do CDN de instalação do Roblox (o primeiro é o padrão).</summary>
     public static readonly IReadOnlyList<string> DefaultCdnMirrors = new[]
@@ -33,6 +29,8 @@ public sealed class RobloxDeploymentClient : IDisposable
     public const int MaxPackageAttempts = 4;
 
     private readonly HttpClient _http;
+    private readonly RobloxBinary _binary;
+    private string ReadyText => ReferenceEquals(_binary, RobloxBinary.Studio) ? "Roblox Studio verificado e pronto (100%)." : "Cliente Roblox verificado e pronto (100%).";
     private readonly IReadOnlyList<string> _mirrors;
     private readonly TimeSpan _retryDelay;
     private readonly TimeSpan _stallTimeout;
@@ -44,12 +42,20 @@ public sealed class RobloxDeploymentClient : IDisposable
     {
     }
 
+    /// <summary>Instala outro programa do Roblox (ex.: <see cref="RobloxBinary.Studio"/>).</summary>
+    public RobloxDeploymentClient(RobloxBinary binary)
+        : this(new HttpClientHandler(), null, binary: binary)
+    {
+    }
+
     /// <param name="handler">Handler HTTP (os testes passam um servidor falso).</param>
     /// <param name="mirrors">Espelhos do CDN; null = <see cref="DefaultCdnMirrors"/>.</param>
     /// <param name="retryDelay">Espera base entre tentativas (dobra a cada falha).</param>
     /// <param name="stallTimeout">Sem receber nenhum byte por esse tempo, o download é cortado e tentado de novo.</param>
-    public RobloxDeploymentClient(HttpMessageHandler handler, IReadOnlyList<string>? mirrors, TimeSpan? retryDelay = null, TimeSpan? stallTimeout = null)
+    /// <param name="binary">Programa a instalar; null = Player (o jogo).</param>
+    public RobloxDeploymentClient(HttpMessageHandler handler, IReadOnlyList<string>? mirrors, TimeSpan? retryDelay = null, TimeSpan? stallTimeout = null, RobloxBinary? binary = null)
     {
+        _binary = binary ?? RobloxBinary.Player;
         _http = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(3) };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("PilotStrap/1.0");
         _mirrors = mirrors is { Count: > 0 } ? mirrors : DefaultCdnMirrors;
@@ -64,7 +70,7 @@ public sealed class RobloxDeploymentClient : IDisposable
     public async Task<string> GetLatestVersionHashAsync(CancellationToken ct = default)
     {
         Exception? last = null;
-        foreach (var endpoint in VersionEndpoints)
+        foreach (var endpoint in _binary.VersionEndpoints)
         {
             try
             {
@@ -89,10 +95,10 @@ public sealed class RobloxDeploymentClient : IDisposable
         throw new InvalidOperationException("Não foi possível consultar a versão do Roblox (sem conexão com a Roblox?).", last);
     }
 
-    public static bool IsVersionComplete(IsolatedEnvironment env, string versionHash)
+    public static bool IsVersionComplete(IsolatedEnvironment env, string versionHash, RobloxBinary? binary = null)
     {
         var versionDir = env.GetVersionDirectory(versionHash);
-        return File.Exists(Path.Combine(versionDir, "RobloxPlayerBeta.exe"))
+        return File.Exists(Path.Combine(versionDir, (binary ?? RobloxBinary.Player).ExecutableName))
                && File.Exists(Path.Combine(versionDir, "AppSettings.xml"))
                && File.Exists(Path.Combine(versionDir, CompletionMarkerFileName));
     }
@@ -104,12 +110,12 @@ public sealed class RobloxDeploymentClient : IDisposable
         CancellationToken ct = default)
     {
         var versionDir = env.GetVersionDirectory(versionHash);
-        var exePath = Path.Combine(versionDir, "RobloxPlayerBeta.exe");
+        var exePath = Path.Combine(versionDir, _binary.ExecutableName);
         var markerPath = Path.Combine(versionDir, CompletionMarkerFileName);
 
-        if (IsVersionComplete(env, versionHash))
+        if (IsVersionComplete(env, versionHash, _binary))
         {
-            progress?.Report(("Cliente Roblox verificado e pronto (100%).", 1.0));
+            progress?.Report((ReadyText, 1.0));
             return exePath;
         }
 
@@ -119,7 +125,7 @@ public sealed class RobloxDeploymentClient : IDisposable
 
         var manifestText = await GetStringWithFallbackAsync($"{versionHash}-rbxPkgManifest.txt", ct);
         var entries = PackageManifest.Parse(manifestText)
-            .Where(e => PackageDirectoryMap.ResolveRelativeDirectory(e.FileName) is not null)
+            .Where(e => PackageDirectoryMap.ResolveRelativeDirectory(e.FileName, _binary.PackageMap) is not null)
             .ToList();
         if (entries.Count == 0)
         {
@@ -148,7 +154,7 @@ public sealed class RobloxDeploymentClient : IDisposable
                 var cacheZip = Path.Combine(env.DownloadsDirectory, $"{versionHash}-{entry.FileName}");
                 await EnsurePackageAsync(versionHash, entry, cacheZip, meter, ReportBytes, ct);
 
-                var relDir = PackageDirectoryMap.ResolveRelativeDirectory(entry.FileName) ?? string.Empty;
+                var relDir = PackageDirectoryMap.ResolveRelativeDirectory(entry.FileName, _binary.PackageMap) ?? string.Empty;
                 var targetDir = string.IsNullOrEmpty(relDir) ? versionDir : Path.Combine(versionDir, relDir);
 
                 await extractLock.WaitAsync(ct);
@@ -186,7 +192,7 @@ public sealed class RobloxDeploymentClient : IDisposable
         CleanupStaleVersions(env, versionHash);
         DeleteDownloadedPackages(env, versionHash);
 
-        progress?.Report(("Cliente Roblox verificado e pronto (100%).", 1.0));
+        progress?.Report((ReadyText, 1.0));
         return exePath;
     }
 
