@@ -22,5 +22,8 @@ public sealed class LauncherConfig
     /// <summary>FreeStyle: apaga logs do Roblox com mais de N dias ao abrir o jogo (0 = nunca). A Leagues ignora.</summary>
     public int RobloxLogRetentionDays { get; set; }
 
+    /// <summary>Apagar %TEMP%\Roblox antes de cada launch (FreeStyle).</summary>
+    public bool ClearRobloxTempBeforeLaunch { get; set; }
+
     public Dictionary<string, string> UserCustomFlags { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }

@@ -238,6 +238,51 @@ public static partial class RobloxActivityWatcher
         return processes.Length > 0;
     }
 
+    private static readonly ConcurrentDictionary<string, string?> LocationCache = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// "Cidade, Estado, País" do servidor do Roblox (só o IP do servidor vai para o ipinfo.io; nada do jogador).
+    /// Cache por IP na execução; null se a API falhar ou o IP for privado.
+    /// </summary>
+    public static async Task<string?> ResolveServerLocationAsync(string? serverIp, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(serverIp) || !System.Net.IPAddress.TryParse(serverIp, out _))
+        {
+            return null;
+        }
+
+        if (LocationCache.TryGetValue(serverIp, out var cached))
+        {
+            return cached;
+        }
+
+        try
+        {
+            var location = FormatServerLocation(await Http.GetStringAsync($"https://ipinfo.io/{serverIp}/json", ct));
+            LocationCache[serverIp] = location;
+            return location;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return null; // sem cache: tenta de novo no próximo ciclo
+        }
+    }
+
+    /// <summary>Resposta do ipinfo.io → "Cidade, Estado, País" (sem repetir cidade = estado; null para IP privado).</summary>
+    public static string? FormatServerLocation(string ipinfoJson)
+    {
+        using var doc = JsonDocument.Parse(ipinfoJson);
+        var root = doc.RootElement;
+        if (root.TryGetProperty("bogon", out var bogon) && bogon.ValueKind == JsonValueKind.True)
+        {
+            return null;
+        }
+
+        string? Get(string name) => root.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String && p.GetString() is { Length: > 0 } s ? s : null;
+        var parts = new[] { Get("city"), Get("region"), Get("country") }.Where(p => p is not null).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return parts.Count == 0 ? null : string.Join(", ", parts);
+    }
+
     public static async Task<ServerSessionInfo?> TryResolveLatestSessionAsync(CancellationToken ct = default)
     {
         var session = TryReadLatestSession();

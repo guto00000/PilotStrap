@@ -88,7 +88,7 @@ public partial class MainWindow : Window
         Search = new SettingsSearch(this, SearchHost, new (string, RadioButton, FrameworkElement)[]
         {
             ("home", NavHome, SectionHome), ("discord", NavHome, SectionDiscord), ("audit", NavHome, SectionAudit),
-            ("flags", NavFlags, SectionFlags), ("reshade", NavReShade, SectionReShade), ("rtx", NavReShade, SectionRtx),
+            ("flags", NavFlags, SectionFlags), ("mods", NavReShade, SectionMods), ("reshade", NavReShade, SectionReShade), ("rtx", NavReShade, SectionRtx),
             ("graphics", NavGraphics, SectionGraphics)
         }, ApplyNavigation);
 
@@ -98,6 +98,8 @@ public partial class MainWindow : Window
         DiscordJoinButtonCheck.IsEnabled = _config.DiscordShowGame;
         SyncGbsCheck.IsChecked = _config.SyncGlobalBasicSettingsFps;
         CleanLogsCheck.IsChecked = _config.RobloxLogRetentionDays > 0;
+        CleanTempCheck.IsChecked = _config.ClearRobloxTempBeforeLaunch;
+        RefreshModTexts();
         GraySkyCheck.IsChecked = _config.UserCustomFlags.TryGetValue("FFlagDebugSkyGray", out var val)
                                  && string.Equals(val, "True", StringComparison.OrdinalIgnoreCase);
         DiscordAppIdBox.Text = _config.DiscordApplicationId ?? string.Empty;
@@ -347,7 +349,7 @@ public partial class MainWindow : Window
         else
         {
             var title = string.IsNullOrWhiteSpace(session.GameName) ? $"Place {session.PlaceId}" : session.GameName;
-            SessionInfoText.Text = $"Jogo: {title} | PlaceId: {session.PlaceId} | JobId: {session.JobId} | IP: {session.ServerIp}";
+            SessionInfoText.Text = $"Jogo: {title} | PlaceId: {session.PlaceId} | JobId: {session.JobId} | IP: {session.ServerIp}{(session.ServerLocation is { } where ? $" ({where})" : "")}";
         }
 
         UpdateDiscordPreview(session);
@@ -506,7 +508,7 @@ public partial class MainWindow : Window
         // Geral = Início + Discord + Sobre; Visual e mods = ReShade + RTX; seções uma embaixo da outra.
         SectionHome.Visibility = SectionDiscord.Visibility = SectionAudit.Visibility = Show(NavHome);
         SectionFlags.Visibility = Show(NavFlags);
-        SectionReShade.Visibility = SectionRtx.Visibility = Show(NavReShade);
+        SectionMods.Visibility = SectionReShade.Visibility = SectionRtx.Visibility = Show(NavReShade);
         SectionGraphics.Visibility = Show(NavGraphics);
 
         _nav?.Remember(selected);
@@ -526,13 +528,13 @@ public partial class MainWindow : Window
     /// <summary>Salva e aplica. Com arquivo travado (antivírus, Roblox aberto) mostra o aviso e devolve false, sem fechar o app.</summary>
     private bool SaveAndApply(bool announce = true)
     {
-        var old = (_config.EnableDiscordRichPresence, _config.SyncGlobalBasicSettingsFps, _config.DiscordShowGame, _config.DiscordShowJoinButton, _config.RobloxLogRetentionDays);
+        var old = (_config.EnableDiscordRichPresence, _config.SyncGlobalBasicSettingsFps, _config.DiscordShowGame, _config.DiscordShowJoinButton, _config.RobloxLogRetentionDays, _config.ClearRobloxTempBeforeLaunch);
         if (SaveAndApplyCore(announce))
         {
             return true;
         }
 
-        (_config.EnableDiscordRichPresence, _config.SyncGlobalBasicSettingsFps, _config.DiscordShowGame, _config.DiscordShowJoinButton, _config.RobloxLogRetentionDays) = old;
+        (_config.EnableDiscordRichPresence, _config.SyncGlobalBasicSettingsFps, _config.DiscordShowGame, _config.DiscordShowJoinButton, _config.RobloxLogRetentionDays, _config.ClearRobloxTempBeforeLaunch) = old;
         _restoringSwitches = true;
         try
         {
@@ -542,6 +544,7 @@ public partial class MainWindow : Window
             DiscordJoinButtonCheck.IsChecked = old.Item4;
             DiscordJoinButtonCheck.IsEnabled = old.Item3;
             CleanLogsCheck.IsChecked = old.Item5 > 0;
+            CleanTempCheck.IsChecked = old.Item6;
         }
         finally
         {
@@ -561,6 +564,7 @@ public partial class MainWindow : Window
         DiscordJoinButtonCheck.IsEnabled = _config.DiscordShowGame;
         _config.SyncGlobalBasicSettingsFps = SyncGbsCheck.IsChecked == true;
         _config.RobloxLogRetentionDays = CleanLogsCheck.IsChecked == true ? 7 : 0;
+        _config.ClearRobloxTempBeforeLaunch = CleanTempCheck.IsChecked == true;
         ClientAppSettingsManager.SaveConfig(_env, _config);
         _policy.SanitizeAndPersist(_env, _config);
         RefreshUiState();
@@ -962,6 +966,22 @@ public partial class MainWindow : Window
         RefreshCustomFlags();
     }
 
+    // Editar = carregar a flag nos campos; Adicionar com o mesmo nome já atualiza o valor.
+    private void OnEditCustomFlag(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not string name || !_config.UserCustomFlags.TryGetValue(name, out var value))
+        {
+            return;
+        }
+
+        CustomFlagNameBox.Text = name;
+        CustomFlagSuggestions.Visibility = Visibility.Collapsed;
+        CustomFlagValueBox.Text = value;
+        CustomFlagValueBox.Focus();
+        CustomFlagValueBox.SelectAll();
+        SetCustomFlagHint($"Editando {name}: mude o valor e aperte Enter (ou Adicionar).", isError: false);
+    }
+
     private void OnRemoveCustomFlag(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is not string name || !_config.UserCustomFlags.TryGetValue(name, out var previous))
@@ -977,6 +997,34 @@ public partial class MainWindow : Window
         }
 
         SetCustomFlagHint($"{name} removida.", isError: false);
+        RefreshCustomFlags();
+    }
+
+    /// <summary>Apaga todas as flags do jogador (o "Céu cinza" é um botão próprio e fica). Pede confirmação.</summary>
+    private void OnClearCustomFlags(object sender, RoutedEventArgs e)
+    {
+        var mine = _config.UserCustomFlags.Keys.Where(k => !k.Equals("FFlagDebugSkyGray", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (mine.Count == 0)
+        {
+            SetCustomFlagHint("Você não tem flags para apagar.", isError: false);
+            return;
+        }
+
+        if (MessageBox.Show(this, $"Apagar as {mine.Count} flags que você adicionou? Dá para copiar antes com \"Copiar as minhas\".",
+                "Voltar ao padrão", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        var backup = new Dictionary<string, string>(_config.UserCustomFlags, StringComparer.OrdinalIgnoreCase);
+        mine.ForEach(k => _config.UserCustomFlags.Remove(k));
+        if (!SaveAndApply())
+        {
+            _config.UserCustomFlags = backup;
+            return;
+        }
+
+        SetCustomFlagHint($"{mine.Count} flags apagadas. O Roblox volta ao padrão no próximo Jogar.", isError: false);
         RefreshCustomFlags();
     }
 
@@ -1081,6 +1129,94 @@ public partial class MainWindow : Window
         SaveIntegrations($"{_integrations[^1].Name} abre junto na próxima vez que o Roblox abrir.");
         return IntegrationsHintText.Text;
     }
+
+    private void RefreshModTexts()
+    {
+        FontModText.Text = _config.CustomFontFileName is { } font ? $"{font} (vale a partir do próximo Jogar)." : "Padrão do Roblox. Emojis continuam normais.";
+        CursorModText.Text = _config.CustomCursorFileName is { } cursor ? $"{cursor} (vale a partir do próximo Jogar)." : "Padrão do Roblox. Use um .png com fundo transparente (64×64).";
+        FontModRemove.Visibility = _config.CustomFontFileName is null ? Visibility.Collapsed : Visibility.Visible;
+        CursorModRemove.Visibility = _config.CustomCursorFileName is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>Copia o arquivo escolhido para a pasta Modifications e guarda o nome. Null = volta ao padrão.</summary>
+    private void SetMod(string? sourcePath, Action<string?> assign)
+    {
+        TrySave(() =>
+        {
+            string? name = null;
+            if (sourcePath is not null)
+            {
+                name = System.IO.Path.GetFileName(sourcePath);
+                System.IO.File.Copy(sourcePath, System.IO.Path.Combine(_env.ModificationsDirectory, name), overwrite: true);
+            }
+
+            assign(name);
+            ClientAppSettingsManager.SaveConfig(_env, _config);
+            RefreshModTexts();
+        });
+    }
+
+    private string? PickFile(string title, string filter)
+    {
+        var dialog = new OpenFileDialog { Title = title, Filter = filter, CheckFileExists = true };
+        return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+    }
+
+    /// <summary>Qual mod um arquivo arrastado vira: fonte (.ttf/.otf), cursor (.png) ou nenhum.</summary>
+    public static string? ModKindFor(string path) => System.IO.Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".ttf" or ".otf" => "font",
+        ".png" => "cursor",
+        _ => null
+    };
+
+    private static string? DroppedFile(DragEventArgs e) =>
+        e.Data.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files && ModKindFor(files[0]) is not null ? files[0] : null;
+
+    private void OnModsDragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = DroppedFile(e) is null ? DragDropEffects.None : DragDropEffects.Copy;
+        e.Handled = true;
+    }
+
+    private void OnModsDrop(object sender, DragEventArgs e)
+    {
+        if (DroppedFile(e) is not { } path)
+        {
+            return;
+        }
+
+        if (ModKindFor(path) == "font")
+        {
+            SetMod(path, n => _config.CustomFontFileName = n);
+        }
+        else
+        {
+            SetMod(path, n => _config.CustomCursorFileName = n);
+        }
+    }
+
+    private void OnPickFontMod(object sender, RoutedEventArgs e)
+    {
+        if (PickFile("Fonte para o Roblox", "Fontes (*.ttf;*.otf)|*.ttf;*.otf") is { } path)
+        {
+            SetMod(path, n => _config.CustomFontFileName = n);
+        }
+    }
+
+    private void OnRemoveFontMod(object sender, RoutedEventArgs e) =>
+        SetMod(null, n => _config.CustomFontFileName = n);
+
+    private void OnPickCursorMod(object sender, RoutedEventArgs e)
+    {
+        if (PickFile("Cursor para o Roblox", "Imagem PNG (*.png)|*.png") is { } path)
+        {
+            SetMod(path, n => _config.CustomCursorFileName = n);
+        }
+    }
+
+    private void OnRemoveCursorMod(object sender, RoutedEventArgs e) =>
+        SetMod(null, n => _config.CustomCursorFileName = n);
 
     private void OnAddIntegration(object sender, RoutedEventArgs e)
     {

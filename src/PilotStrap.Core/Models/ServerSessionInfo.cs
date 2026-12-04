@@ -9,4 +9,5 @@ public sealed record ServerSessionInfo(
     string? UniverseId = null,
     string? GameName = null,
     string? GameIconUrl = null,
-    string? CreatorName = null);
+    string? CreatorName = null,
+    string? ServerLocation = null);

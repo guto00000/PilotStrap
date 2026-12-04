@@ -12,5 +12,8 @@ public sealed class RecentGame
     public string? LastJobId { get; set; }
     public DateTimeOffset LastJoinedUtc { get; set; }
 
+    /// <summary>Tempo total jogado neste jogo, medido pelo PilotStrap enquanto estava aberto.</summary>
+    public long PlaySeconds { get; set; }
+
     public bool HasMetadata => !string.IsNullOrWhiteSpace(UniverseId);
 }

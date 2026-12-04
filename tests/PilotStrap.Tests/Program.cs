@@ -285,6 +285,59 @@ try
            && File.Exists(Path.Combine(cleanDir, "velho.txt")), "Limpeza apaga só .log mais velhos que o limite.");
     Assert(RobloxLogCleaner.DeleteOlderThan(cleanDir, TimeSpan.Zero, cleanNow) == 0, "Limite 0 = desligado.");
 
+    // 11e. Limpeza do %TEMP%\Roblox: apaga arquivos e subpastas, mantém a pasta
+    var tempRoblox = Path.Combine(tempBase, "temp_roblox");
+    Directory.CreateDirectory(Path.Combine(tempRoblox, "sounds"));
+    File.WriteAllText(Path.Combine(tempRoblox, "a.bin"), "x");
+    File.WriteAllText(Path.Combine(tempRoblox, "sounds", "b.ogg"), "x");
+    Assert(RobloxLogCleaner.ClearDirectory(tempRoblox) == 2 && Directory.Exists(tempRoblox)
+           && !Directory.EnumerateFileSystemEntries(tempRoblox).Any(), "Limpeza do temp apaga tudo dentro.");
+
+    // 11f. Local do servidor a partir da resposta do ipinfo
+    Assert(RobloxActivityWatcher.FormatServerLocation("{\"city\":\"Miami\",\"region\":\"Florida\",\"country\":\"US\"}") == "Miami, Florida, US"
+           && RobloxActivityWatcher.FormatServerLocation("{\"city\":\"Singapore\",\"region\":\"Singapore\",\"country\":\"SG\"}") == "Singapore, SG"
+           && RobloxActivityWatcher.FormatServerLocation("{\"ip\":\"10.0.0.1\",\"bogon\":true}") is null, "Local do servidor.");
+
+    // 11g. Mods: fonte e cursor trocam com backup e voltam ao original
+    var modVersion = Path.Combine(tempBase, "mod_version");
+    var families = Path.Combine(modVersion, "content", "fonts", "families");
+    var cursors = Path.Combine(modVersion, "content", "textures", "Cursors", "KeyboardMouse");
+    Directory.CreateDirectory(families);
+    Directory.CreateDirectory(cursors);
+    const string familyJson = "{\"faces\":[{\"assetId\":\"rbxasset://fonts/BuilderSans-Regular.otf\"}]}";
+    File.WriteAllText(Path.Combine(families, "BuilderSans.json"), familyJson);
+    File.WriteAllText(Path.Combine(families, "TwemojiMozilla.json"), "{\"faces\":[{\"assetId\":\"rbxasset://fonts/TwemojiMozilla.ttf\"}]}");
+    File.WriteAllText(Path.Combine(cursors, "ArrowCursor.png"), "orig");
+    var myFont = Path.Combine(tempBase, "minha.ttf");
+    var myCursor = Path.Combine(tempBase, "meu.png");
+    File.WriteAllText(myFont, "font");
+    File.WriteAllText(myCursor, "cursor");
+    AssetModificationManager.ApplyFont(modVersion, myFont);
+    AssetModificationManager.ApplyCursor(modVersion, myCursor);
+    Assert(File.ReadAllText(Path.Combine(families, "BuilderSans.json")).Contains("rbxasset://fonts/PilotStrapFont.ttf")
+           && File.ReadAllText(Path.Combine(families, "TwemojiMozilla.json")).Contains("TwemojiMozilla.ttf")
+           && File.Exists(Path.Combine(modVersion, "content", "fonts", "PilotStrapFont.ttf"))
+           && File.ReadAllText(Path.Combine(cursors, "ArrowCursor.png")) == "cursor", "Mods aplicados (emoji intacto).");
+    AssetModificationManager.ApplyFont(modVersion, myFont); // segunda vez não pode perder o original
+    AssetModificationManager.ApplyFont(modVersion, null);
+    AssetModificationManager.ApplyCursor(modVersion, null);
+    Assert(File.ReadAllText(Path.Combine(families, "BuilderSans.json")) == familyJson
+           && !File.Exists(Path.Combine(modVersion, "content", "fonts", "PilotStrapFont.ttf"))
+           && File.ReadAllText(Path.Combine(cursors, "ArrowCursor.png")) == "orig", "Mods desfeitos voltam ao original.");
+
+    // 11h. Tempo de jogo por jogo
+    var playStore = new GameHistoryStore(Path.Combine(tempBase, "play_history.json"));
+    playStore.Upsert(new RecentGame { PlaceId = "1818", Name = "Teste", LastJoinedUtc = DateTimeOffset.UtcNow });
+    Assert(playStore.AddPlayTime("1818", TimeSpan.FromMinutes(70)) && !playStore.AddPlayTime("999", TimeSpan.FromMinutes(1))
+           && playStore.Items[0].PlaySeconds == 4200, "Tempo de jogo somado só em jogo do histórico.");
+    Assert(PilotStrap.Core.UI.RecentGameCard.FormatPlayTime(4200) == "1 h 10 min" && PilotStrap.Core.UI.RecentGameCard.FormatPlayTime(300) == "5 min",
+        "Formato do tempo de jogo.");
+
+    // 11i. Arrastar e soltar mods: só fonte e png viram mod
+    Assert(PilotStrap.FreeStyle.MainWindow.ModKindFor(@"C:\x\Minha.TTF") == "font" && PilotStrap.FreeStyle.MainWindow.ModKindFor("a.otf") == "font"
+           && PilotStrap.FreeStyle.MainWindow.ModKindFor("seta.png") == "cursor" && PilotStrap.FreeStyle.MainWindow.ModKindFor("virus.exe") is null,
+        "Tipo de mod pelo arquivo arrastado.");
+
     // 11d. Checklist pré-voo: versão curta e contagem de flags
     Assert(PilotStrap.Core.UI.LauncherChecklist.ShortClientVersion("version-1a2b3c4d5e6f7a8b") == "1a2b3c4d"
            && PilotStrap.Core.UI.LauncherChecklist.ShortClientVersion(null) == "baixa ao jogar", "Versão curta do cliente.");
@@ -1148,7 +1201,7 @@ try
              {
                  (typeof(LeaguesHardcodedPolicy).Assembly, "1.3.0", "dead pilot"),
                  (typeof(SafeZipExtractor).Assembly, "1.3.0", "dead pilot"),
-                 (typeof(FreeStyleEditionPolicy).Assembly, "1.8.0", "dead pilot")
+                 (typeof(FreeStyleEditionPolicy).Assembly, "1.9.0", "dead pilot")
              })
     {
         var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(asm.Location);

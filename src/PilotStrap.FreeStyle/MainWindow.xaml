@@ -307,6 +307,24 @@
 
                             <TextBlock Text="Limpeza" Style="{StaticResource PilotSectionHeaderText}" />
                             <Border Style="{StaticResource PilotSettingsGroupStyle}" Margin="0,0,0,24">
+                                <StackPanel>
+                                <Border Style="{StaticResource PilotSettingRowStyle}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Style="{StaticResource PilotRowIconBoxStyle}">
+                                            <TextBlock Text="&#xE7B8;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                            <TextBlock Text="Limpar o cache temporário do Roblox" Style="{StaticResource PilotSettingTitleText}" />
+                                            <TextBlock Text="Apaga %TEMP%\Roblox ao clicar em Jogar. Resolve texturas e sons travados; o Roblox baixa de novo o que precisar." Style="{StaticResource PilotSettingDescText}" />
+                                        </StackPanel>
+                                        <CheckBox x:Name="CleanTempCheck" Grid.Column="2" Checked="OnConfigSwitchChanged" Unchecked="OnConfigSwitchChanged" />
+                                    </Grid>
+                                </Border>
                                 <Border Style="{StaticResource PilotSettingRowLastStyle}">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -324,6 +342,7 @@
                                         <CheckBox x:Name="CleanLogsCheck" Grid.Column="2" Checked="OnConfigSwitchChanged" Unchecked="OnConfigSwitchChanged" />
                                     </Grid>
                                 </Border>
+                                </StackPanel>
                             </Border>
 
                             <TextBlock Text="Visual do jogo" Style="{StaticResource PilotSectionHeaderText}" />
@@ -474,13 +493,17 @@
                                                             <ColumnDefinition Width="*" />
                                                             <ColumnDefinition Width="Auto" />
                                                             <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="Auto" />
                                                         </Grid.ColumnDefinitions>
                                                         <StackPanel VerticalAlignment="Center">
                                                             <TextBlock Text="{Binding Name}" FontFamily="Cascadia Mono, Consolas" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
                                                             <TextBlock Text="{Binding Note}" FontSize="11" Foreground="{StaticResource CoralAccentBrush}" Visibility="{Binding NoteVisibility}" />
                                                         </StackPanel>
                                                         <TextBlock Grid.Column="1" Text="{Binding Value}" FontFamily="Cascadia Mono, Consolas" FontSize="12" Foreground="{StaticResource AmberAccentBrush}" VerticalAlignment="Center" Margin="12,0,8,0" MaxWidth="220" TextTrimming="CharacterEllipsis" ToolTip="{Binding Value}" />
-                                                        <Button Grid.Column="2" Click="OnRemoveCustomFlag" Tag="{Binding Name}" Style="{StaticResource PilotLinkButtonStyle}" ToolTip="Remover" Padding="6,2">
+                                                        <Button AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}" Grid.Column="2" Click="OnEditCustomFlag" Tag="{Binding Name}" Style="{StaticResource PilotLinkButtonStyle}" ToolTip="Editar valor" Padding="6,2">
+                                                            <TextBlock Text="&#xE70F;" FontFamily="{StaticResource PilotIconFont}" FontSize="12" />
+                                                        </Button>
+                                                        <Button AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}" Grid.Column="3" Click="OnRemoveCustomFlag" Tag="{Binding Name}" Style="{StaticResource PilotLinkButtonStyle}" ToolTip="Remover" Padding="6,2">
                                                             <TextBlock Text="&#xE711;" FontFamily="{StaticResource PilotIconFont}" FontSize="12" />
                                                         </Button>
                                                     </Grid>
@@ -499,6 +522,12 @@
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
                                                 <TextBlock Text="Copiar as minhas" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Click="OnClearCustomFlags" Style="{StaticResource PilotSecondaryButtonStyle}" Margin="8,0,0,0" ToolTip="Apaga as flags que você adicionou (pede confirmação)">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE777;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <TextBlock Text="Voltar ao padrão" VerticalAlignment="Center" />
                                             </StackPanel>
                                         </Button>
                                     </StackPanel>
@@ -524,6 +553,55 @@
                         </StackPanel>
 
                         <!-- ========== ReShade & Shaders (exclusivo FreeStyle) ========== -->
+                        <StackPanel x:Name="SectionMods" Visibility="Collapsed" AllowDrop="True" DragOver="OnModsDragOver" Drop="OnModsDrop">
+                            <TextBlock Text="Mods" Style="{StaticResource PilotSectionHeaderText}" />
+                            <TextBlock Text="Dica: arraste um arquivo .ttf/.otf (fonte) ou .png (cursor) para cá." Style="{StaticResource PilotSettingDescText}" Margin="0,-4,0,10" />
+                            <Border Style="{StaticResource PilotSettingsGroupStyle}" Margin="0,0,0,24">
+                                <StackPanel>
+                                    <Border Style="{StaticResource PilotSettingRowStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource PilotRowIconBoxStyle}">
+                                                <TextBlock Text="&#xE8D2;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                                <TextBlock Text="Fonte do jogo" Style="{StaticResource PilotSettingTitleText}" />
+                                                <TextBlock x:Name="FontModText" Text="Padrão do Roblox." Style="{StaticResource PilotSettingDescText}" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button x:Name="FontModRemove" Content="Voltar ao padrão" Style="{StaticResource PilotSecondaryButtonStyle}" Margin="0,0,8,0" Click="OnRemoveFontMod" />
+                                                <Button Content="Escolher .ttf/.otf…" Style="{StaticResource PilotSecondaryButtonStyle}" Click="OnPickFontMod" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource PilotSettingRowLastStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource PilotRowIconBoxStyle}">
+                                                <TextBlock Text="&#xE7C9;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                                <TextBlock Text="Cursor do mouse" Style="{StaticResource PilotSettingTitleText}" />
+                                                <TextBlock x:Name="CursorModText" Text="Padrão do Roblox." Style="{StaticResource PilotSettingDescText}" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button x:Name="CursorModRemove" Content="Voltar ao padrão" Style="{StaticResource PilotSecondaryButtonStyle}" Margin="0,0,8,0" Click="OnRemoveCursorMod" />
+                                                <Button Content="Escolher .png…" Style="{StaticResource PilotSecondaryButtonStyle}" Click="OnPickCursorMod" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
                         <StackPanel x:Name="SectionReShade" Visibility="Collapsed">
                             <TextBlock Text="Como usar" Style="{StaticResource PilotSectionHeaderText}" />
                             <Grid Margin="0,0,0,18">
@@ -635,7 +713,7 @@
                                                         <TextBlock Text="Importar" VerticalAlignment="Center" />
                                                     </StackPanel>
                                                 </Button>
-                                                <Button Click="OnOpenReShadeFolder" Style="{StaticResource PilotSecondaryButtonStyle}" Padding="10,0" ToolTip="Abrir pasta do ReShade">
+                                                <Button AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}" Click="OnOpenReShadeFolder" Style="{StaticResource PilotSecondaryButtonStyle}" Padding="10,0" ToolTip="Abrir pasta do ReShade">
                                                     <TextBlock Text="&#xE8B7;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" />
                                                 </Button>
                                             </StackPanel>
@@ -1078,7 +1156,7 @@
                                                         </Grid>
                                                         <CheckBox Grid.Column="2" IsChecked="{Binding CloseWithRoblox}" Content="Fechar junto" Click="OnIntegrationCloseToggled" Foreground="{StaticResource TextPrimaryBrush}"
                                                                   FontSize="12" VerticalAlignment="Center" Margin="12,0,4,0" ToolTip="Fecha este programa quando o Roblox fechar (só se foi o PilotStrap que abriu)" />
-                                                        <Button Grid.Column="3" Click="OnRemoveIntegration" Tag="{Binding}" Style="{StaticResource PilotLinkButtonStyle}" ToolTip="Remover" Padding="6,2" VerticalAlignment="Center">
+                                                        <Button AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}" Grid.Column="3" Click="OnRemoveIntegration" Tag="{Binding}" Style="{StaticResource PilotLinkButtonStyle}" ToolTip="Remover" Padding="6,2" VerticalAlignment="Center">
                                                             <TextBlock Text="&#xE711;" FontFamily="{StaticResource PilotIconFont}" FontSize="12" />
                                                         </Button>
                                                     </Grid>

@@ -42,6 +42,26 @@ public sealed class GameHistoryStore
         }
     }
 
+    /// <summary>Soma tempo jogado a um jogo do histórico. Retorna false se o jogo não está na lista.</summary>
+    public bool AddPlayTime(string placeId, TimeSpan played)
+    {
+        if (played <= TimeSpan.Zero)
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            if (_items.FirstOrDefault(g => g.PlaceId == placeId) is not { } game)
+            {
+                return false;
+            }
+
+            game.PlaySeconds += (long)played.TotalSeconds;
+            return true;
+        }
+    }
+
     /// <summary>Adiciona/atualiza um jogo (um por PlaceId), mais recente primeiro. Retorna true se mudou algo.</summary>
     public bool Upsert(RecentGame game)
     {

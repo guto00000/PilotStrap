@@ -20,6 +20,9 @@ public sealed class LauncherOptions
     /// <summary>Linhas do checklist pré-voo (rótulo, valor). Lido ao abrir a janela; deve ser barato.</summary>
     public Func<IReadOnlyList<(string Label, string Value)>>? Checklist { get; init; }
 
+    /// <summary>Opcional: último servidor para voltar direto (nome do jogo, deep link). Null = sem atalho.</summary>
+    public Func<(string GameName, string Uri)?>? LastServer { get; init; }
+
     public string? WatermarkText { get; init; }
     public string? IconPackUri { get; init; }
     public required string IsolatedFolder { get; init; }
@@ -90,6 +93,13 @@ public partial class LauncherWindow : Window
         PilotWindowChrome.Attach(this, RootGrid, MinButton, null, CloseButton);
 
         LaunchTile.Click += async (_, _) => await LaunchAsync(null);
+        if (options.LastServer?.Invoke() is { } last)
+        {
+            RejoinText.Text = $"Voltar ao último servidor · {last.GameName}";
+            RejoinTile.ToolTip = $"Entra de novo no mesmo servidor de {last.GameName}";
+            RejoinTile.Visibility = Visibility.Visible;
+            RejoinTile.Click += async (_, _) => await LaunchAsync(last.Uri);
+        }
         SettingsTile.Click += (_, _) => OpenSettingsAndClose(null);
         LibraryTile.Click += (_, _) => OpenSettingsAndClose("home");
         GitHubTile.Click += (_, _) => RecentGameCard.OpenUrl(options.RepositoryUrl + "/releases");
@@ -148,7 +158,7 @@ public partial class LauncherWindow : Window
         }
 
         _busy = true;
-        LaunchTile.IsEnabled = false;
+        LaunchTile.IsEnabled = RejoinTile.IsEnabled = false;
         StatusPanel.Visibility = Visibility.Visible;
         var progress = new Progress<(string Status, double Progress)>(p =>
         {
@@ -181,7 +191,7 @@ public partial class LauncherWindow : Window
         {
             TaskbarProgress.Error(this);
             StatusText.Text = $"Falha ao iniciar: {ex.Message}";
-            LaunchTile.IsEnabled = true;
+            LaunchTile.IsEnabled = RejoinTile.IsEnabled = true;
         }
         finally
         {

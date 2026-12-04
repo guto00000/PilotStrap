@@ -48,7 +48,15 @@ public sealed class RecentGameCard
     public RecentGame Game { get; }
     public string Name => string.IsNullOrWhiteSpace(Game.Name) ? $"Place {Game.PlaceId}" : Game.Name;
     public string Subtitle => string.IsNullOrWhiteSpace(Game.Creator) ? $"PlaceId {Game.PlaceId}" : $"por {Game.Creator}";
-    public string JoinedText => "Entrou: " + Game.LastJoinedUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.GetCultureInfo("pt-BR"));
+    public string JoinedText => "Entrou: " + Game.LastJoinedUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.GetCultureInfo("pt-BR"))
+                                + (Game.PlaySeconds >= 60 ? " · Jogado: " + FormatPlayTime(Game.PlaySeconds) : "");
+
+    /// <summary>"45 min", "3 h 12 min".</summary>
+    public static string FormatPlayTime(long seconds)
+    {
+        var t = TimeSpan.FromSeconds(seconds);
+        return t.TotalHours >= 1 ? $"{(int)t.TotalHours} h {t.Minutes:00} min" : $"{t.Minutes} min";
+    }
     public ImageSource? Thumbnail { get; }
     public ICommand PlayCommand { get; }
     public ICommand OpenPageCommand { get; }

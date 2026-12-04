@@ -131,7 +131,7 @@ public sealed class DiscordRichPresencePipe : IDisposable
             return;
         }
 
-        var key = $"game|{edition}|{session.PlaceId}|{session.JobId}|{session.GameName}|{session.GameIconUrl}|{showJoinButton}|{showGame}";
+        var key = $"game|{edition}|{session.PlaceId}|{session.JobId}|{session.GameName}|{session.GameIconUrl}|{session.ServerLocation}|{showJoinButton}|{showGame}";
         SendActivity(key, BuildGameActivityJson(edition, session, Environment.ProcessId, showJoinButton, showGame));
     }
 
@@ -194,7 +194,8 @@ public sealed class DiscordRichPresencePipe : IDisposable
                         large_image = hasIcon ? session.GameIconUrl : LogoAssetKey,
                         large_text = Clamp(showGame ? BuildGameLargeText(details, session.CreatorName, edition) : GetEditionTag(edition)),
                         small_image = LogoAssetKey,
-                        small_text = Clamp(GetEditionTag(edition))
+                        // O local do servidor só aparece se o jogo aparece (quem esconde o jogo não mostra onde está).
+                        small_text = Clamp(showGame && session.ServerLocation is { } where ? $"Servidor: {where}" : GetEditionTag(edition))
                     },
                     buttons
                 }

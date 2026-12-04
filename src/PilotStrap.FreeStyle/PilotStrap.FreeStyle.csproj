@@ -10,7 +10,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>PilotStrap-FreeStyle</AssemblyName>
     <ApplicationIcon>Assets\freestyle.ico</ApplicationIcon>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- DLLs nativas do WPF ficam ao lado do exe (vai em .zip): sem extrair para %TEMP%\.net, que antivírus (Kaspersky)
+         bloqueiam em exe novo sem assinatura e o app nem abre (0x800080A0). -->
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <!-- Código já compilado no exe: a janela abre ~0,5 s mais rápido (exe ~82 → ~101 MB). -->
     <PublishReadyToRun>true</PublishReadyToRun>
@@ -21,7 +23,7 @@
     <Description>PilotStrap FreeStyle - Roblox Bootstrapper</Description>
     <Authors>Augusto (dead pilot)</Authors>
     <Copyright>Copyright © 2026 dead pilot</Copyright>
-    <Version>1.8.0</Version>
+    <Version>1.9.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets\freestyle.ico" />

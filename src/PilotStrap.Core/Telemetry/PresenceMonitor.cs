@@ -89,6 +89,11 @@ public sealed class PresenceMonitor : IDisposable
         {
             IsRobloxRunning = RobloxActivityWatcher.IsPlayerRunning();
             var session = IsRobloxRunning ? await RobloxActivityWatcher.TryResolveLatestSessionAsync(_cts.Token) : null;
+            if (session is not null && _config.EnableServerRegionTelemetry)
+            {
+                session = session with { ServerLocation = await RobloxActivityWatcher.ResolveServerLocationAsync(session.ServerIp, _cts.Token) };
+            }
+
             Current = session;
 
             if (session is { GameName: not null } && long.TryParse(session.PlaceId, out _))
@@ -112,6 +117,7 @@ public sealed class PresenceMonitor : IDisposable
                 }
             }
 
+            TrackPlayTime(session?.PlaceId, DateTimeOffset.UtcNow);
             UpdateDiscord(session);
             SessionUpdated?.Invoke(session);
         }
@@ -125,6 +131,33 @@ public sealed class PresenceMonitor : IDisposable
         {
             _refreshGate.Release();
         }
+    }
+
+    private string? _playPlaceId;
+    private DateTimeOffset _playLastTickUtc;
+    private TimeSpan _playUnsaved;
+
+    /// <summary>
+    /// Soma o tempo entre dois ciclos seguidos no mesmo jogo. Pausa maior que 30 s (PC dormiu, app travou) não conta.
+    /// Grava no disco a cada minuto jogado e quando a partida acaba, não a cada ciclo.
+    /// </summary>
+    private void TrackPlayTime(string? placeId, DateTimeOffset nowUtc)
+    {
+        if (placeId is not null && placeId == _playPlaceId && nowUtc - _playLastTickUtc is var elapsed && elapsed < TimeSpan.FromSeconds(30)
+            && _history.AddPlayTime(placeId, elapsed))
+        {
+            _playUnsaved += elapsed;
+        }
+
+        if (_playUnsaved > TimeSpan.Zero && (placeId != _playPlaceId || _playUnsaved >= TimeSpan.FromMinutes(1)))
+        {
+            _history.Save();
+            _playUnsaved = TimeSpan.Zero;
+            HistoryChanged?.Invoke();
+        }
+
+        _playPlaceId = placeId;
+        _playLastTickUtc = nowUtc;
     }
 
     private void UpdateDiscord(ServerSessionInfo? session)

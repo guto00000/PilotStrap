@@ -146,7 +146,26 @@ public partial class App : Application
 
         // Ícone na bandeja enquanto o Roblox está aberto: mostra que o FreeStyle segue em segundo plano e dá atalhos
         // (link do servidor, abrir o app, logs, sair).
-        _tray = new TrayIcon(() => OpenSettings(null), Shutdown);
+        async void RejoinFromTray()
+        {
+            var target = RejoinPlanner.PickLastServer(monitor.History.Items);
+            if (RejoinPlanner.BuildRejoinUri(target?.PlaceId, target?.LastJobId) is not { } uri)
+            {
+                OpenSettings(null); // sem servidor salvo: mostra o "Continuar jogando"
+                return;
+            }
+
+            try
+            {
+                await LaunchAsync(uri, new Progress<(string Status, double Progress)>(_ => { }));
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Não deu para reentrar: {ex.Message}", "PilotStrap FreeStyle", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        _tray = new TrayIcon(() => OpenSettings(null), Shutdown, RejoinFromTray);
         var tray = _tray;
         void UpdateTray() => tray.Update(TrayPlanner.Plan(monitor.IsRobloxRunning, monitor.Current));
         monitor.SessionUpdated += _ => Dispatcher.InvokeAsync(UpdateTray);
@@ -172,6 +191,11 @@ public partial class App : Application
                 ("FPS", config.TargetFps.ToString()),
                 ("Depois de abrir", LauncherChecklist.AfterLaunch(_needsBackground(), config.EnableDiscordRichPresence ? "Discord" : "segundo plano")),
             ],
+            LastServer = () =>
+                RejoinPlanner.PickLastServer(monitor.History.Items) is { } last
+                && RejoinPlanner.BuildRejoinUri(last.PlaceId, last.LastJobId) is { } rejoinUri
+                    ? (string.IsNullOrWhiteSpace(last.Name) ? $"Place {last.PlaceId}" : last.Name, rejoinUri)
+                    : null,
             WatermarkText = WatermarkText,
             IconPackUri = "pack://application:,,,/Assets/freestyle.ico",
             IsolatedFolder = env.RootDirectory,

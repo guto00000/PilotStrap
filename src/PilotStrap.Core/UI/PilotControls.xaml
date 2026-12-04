@@ -607,6 +607,8 @@
     <!-- ===================== Janela: barra de título própria ===================== -->
 
     <Style x:Key="PilotCaptionButtonStyle" TargetType="Button">
+        <!-- Botões só de ícone: o leitor de tela fala a dica (Minimizar, Fechar...). -->
+        <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}" />
         <Setter Property="Width" Value="46" />
         <Setter Property="Height" Value="36" />
         <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
@@ -902,10 +904,10 @@
                                 <TextBlock Text="Jogar" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Button Grid.Column="1" Command="{Binding OpenPageCommand}" Style="{StaticResource PilotSecondaryButtonStyle}" Height="32" Width="38" Padding="0" Margin="8,0,0,0" ToolTip="Página do jogo no site">
+                        <Button AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}" Grid.Column="1" Command="{Binding OpenPageCommand}" Style="{StaticResource PilotSecondaryButtonStyle}" Height="32" Width="38" Padding="0" Margin="8,0,0,0" ToolTip="Página do jogo no site">
                             <TextBlock Text="&#xE8A7;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" />
                         </Button>
-                        <Button Grid.Column="2" Command="{Binding RejoinCommand}" Visibility="{Binding RejoinVisibility}" Style="{StaticResource PilotSecondaryButtonStyle}" Height="32" Width="38" Padding="0" Margin="8,0,0,0"
+                        <Button AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}" Grid.Column="2" Command="{Binding RejoinCommand}" Visibility="{Binding RejoinVisibility}" Style="{StaticResource PilotSecondaryButtonStyle}" Height="32" Width="38" Padding="0" Margin="8,0,0,0"
                                 ToolTip="Voltar ao último servidor em que você estava">
                             <TextBlock Text="&#xE72C;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" />
                         </Button>

@@ -40,4 +40,43 @@ public static class RobloxLogCleaner
 
         return deleted;
     }
+
+    /// <summary>%TEMP%\Roblox: cache de downloads do cliente (sons, imagens, http) que o Roblox refaz sozinho.</summary>
+    public static string DefaultTempDirectory => Path.Combine(Path.GetTempPath(), "Roblox");
+
+    /// <summary>Apaga tudo dentro da pasta (não a pasta). Arquivo em uso fica. Devolve quantos arquivos apagou.</summary>
+    public static int ClearDirectory(string directory)
+    {
+        if (!Directory.Exists(directory))
+        {
+            return 0;
+        }
+
+        int deleted = 0;
+        foreach (var file in new DirectoryInfo(directory).EnumerateFiles("*", SearchOption.AllDirectories))
+        {
+            try
+            {
+                file.Delete();
+                deleted++;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        foreach (var sub in new DirectoryInfo(directory).EnumerateDirectories("*", SearchOption.AllDirectories).OrderByDescending(d => d.FullName.Length))
+        {
+            try
+            {
+                sub.Delete();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // ainda tem arquivo em uso dentro
+            }
+        }
+
+        return deleted;
+    }
 }

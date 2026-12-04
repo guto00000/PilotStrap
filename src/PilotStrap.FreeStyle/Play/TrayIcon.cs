@@ -75,7 +75,7 @@ public sealed class TrayIcon : IDisposable
     private TrayPlan _plan = TrayPlanner.Plan(false, null);
     private bool _added;
 
-    public TrayIcon(Action openSettings, Action exit)
+    public TrayIcon(Action openSettings, Action exit, Action? rejoinLastServer = null)
     {
         _openSettings = openSettings;
         _exit = exit;
@@ -111,10 +111,17 @@ public sealed class TrayIcon : IDisposable
             }
         };
 
+        var rejoin = new MenuItem { Header = "Reentrar no último servidor", ToolTip = "Volta para o servidor da última partida (útil depois de cair)" };
+        rejoin.Click += (_, _) => rejoinLastServer?.Invoke();
+        rejoin.Visibility = rejoinLastServer is null ? Visibility.Collapsed : Visibility.Visible;
         var settings = new MenuItem { Header = "Abrir o PilotStrap", FontWeight = FontWeights.SemiBold };
         settings.Click += (_, _) => _openSettings();
         var logs = new MenuItem { Header = "Abrir pasta de logs do Roblox" };
         logs.Click += (_, _) => OpenRobloxLogs();
+        var latestLog = new MenuItem { Header = "Abrir o log desta partida" };
+        latestLog.Click += (_, _) => OpenLatestRobloxLog();
+        var killRoblox = new MenuItem { Header = "Fechar o Roblox", ToolTip = "Fecha o Roblox na hora (útil quando ele trava)" };
+        killRoblox.Click += (_, _) => CloseRoblox();
         var quit = new MenuItem { Header = "Fechar o PilotStrap (o Roblox continua)" };
         quit.Click += (_, _) => _exit();
 
@@ -122,9 +129,12 @@ public sealed class TrayIcon : IDisposable
         Menu.Items.Add(_header);
         Menu.Items.Add(new Separator());
         Menu.Items.Add(_copyLink);
+        Menu.Items.Add(rejoin);
         Menu.Items.Add(settings);
         Menu.Items.Add(logs);
+        Menu.Items.Add(latestLog);
         Menu.Items.Add(new Separator());
+        Menu.Items.Add(killRoblox);
         Menu.Items.Add(quit);
         ApplyMenu();
     }
@@ -205,6 +215,44 @@ public sealed class TrayIcon : IDisposable
         }
 
         return IntPtr.Zero;
+    }
+
+    /// <summary>Abre o .log mais recente do Roblox no editor de texto padrão.</summary>
+    private static void OpenLatestRobloxLog()
+    {
+        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Roblox", "logs");
+        var latest = Directory.Exists(dir)
+            ? new DirectoryInfo(dir).EnumerateFiles("*.log").OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault()
+            : null;
+        if (latest is not null)
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = latest.FullName, UseShellExecute = true });
+        }
+    }
+
+    /// <summary>Fecha o Roblox (com confirmação): para quando o jogo trava e não responde.</summary>
+    private static void CloseRoblox()
+    {
+        if (MessageBox.Show("Fechar o Roblox agora? O que não foi salvo no jogo se perde.", "PilotStrap FreeStyle",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        foreach (var process in System.Diagnostics.Process.GetProcessesByName("RobloxPlayerBeta"))
+        {
+            using (process)
+            {
+                try
+                {
+                    process.Kill();
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    // já fechou ou sem permissão
+                }
+            }
+        }
     }
 
     private static void OpenRobloxLogs()

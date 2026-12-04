@@ -48,6 +48,11 @@ public sealed class FreeStyleLaunchPrep
                 TimeSpan.FromDays(_config.RobloxLogRetentionDays), DateTime.UtcNow);
         }
 
+        if (_config.ClearRobloxTempBeforeLaunch)
+        {
+            PilotStrap.Core.Telemetry.RobloxLogCleaner.ClearDirectory(PilotStrap.Core.Telemetry.RobloxLogCleaner.DefaultTempDirectory);
+        }
+
         // Programas que o jogador pediu para abrir junto (página Discord & Integrações).
         _integrations?.StartAll();
 

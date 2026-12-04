@@ -161,7 +161,7 @@ public partial class MainWindow : Window
         else
         {
             var title = string.IsNullOrWhiteSpace(session.GameName) ? $"Place {session.PlaceId}" : session.GameName;
-            SessionInfoText.Text = $"Jogo: {title} | PlaceId: {session.PlaceId} | JobId: {session.JobId} | IP: {session.ServerIp}";
+            SessionInfoText.Text = $"Jogo: {title} | PlaceId: {session.PlaceId} | JobId: {session.JobId} | IP: {session.ServerIp}{(session.ServerLocation is { } where ? $" ({where})" : "")}";
         }
 
         UpdateDiscordPreview(session);

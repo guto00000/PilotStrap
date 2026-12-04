@@ -52,15 +52,15 @@
                     </Button>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button x:Name="FolderLink" Style="{StaticResource PilotLinkButtonStyle}" Foreground="{DynamicResource TextSubtleBrush}" VerticalAlignment="Center"
+                    <Button AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}" x:Name="FolderLink" Style="{StaticResource PilotLinkButtonStyle}" Foreground="{DynamicResource TextSubtleBrush}" VerticalAlignment="Center"
                             WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Abrir a pasta isolada do PilotStrap">
                         <TextBlock Text="&#xE8B7;" FontFamily="{StaticResource PilotIconFont}" FontSize="12" />
                     </Button>
-                    <Button x:Name="GitHubTile" Style="{StaticResource PilotLinkButtonStyle}" Foreground="{DynamicResource TextSubtleBrush}" VerticalAlignment="Center"
+                    <Button AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}" x:Name="GitHubTile" Style="{StaticResource PilotLinkButtonStyle}" Foreground="{DynamicResource TextSubtleBrush}" VerticalAlignment="Center"
                             WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Versões e código-fonte no GitHub">
                         <TextBlock Text="&#xE943;" FontFamily="{StaticResource PilotIconFont}" FontSize="12" />
                     </Button>
-                    <Button x:Name="AboutLink" Style="{StaticResource PilotLinkButtonStyle}" Foreground="{DynamicResource TextSubtleBrush}" VerticalAlignment="Center"
+                    <Button AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}" x:Name="AboutLink" Style="{StaticResource PilotLinkButtonStyle}" Foreground="{DynamicResource TextSubtleBrush}" VerticalAlignment="Center"
                             WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Sobre o PilotStrap" Margin="0,0,8,0">
                         <TextBlock Text="&#xE946;" FontFamily="{StaticResource PilotIconFont}" FontSize="12" />
                     </Button>
@@ -99,6 +99,15 @@
                             </StackPanel>
                             <TextBlock x:Name="LaunchSubtitle" Text="Confere a versão, aplica as flags e abre o Roblox." FontSize="11.5" FontWeight="Normal"
                                        HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="250" Margin="0,3,0,0" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Atalho para o último servidor (só aparece se a edição oferece e há um servidor salvo). -->
+                    <Button x:Name="RejoinTile" DockPanel.Dock="Top" Style="{StaticResource PilotSecondaryButtonStyle}" Height="34" Margin="0,8,0,0"
+                            HorizontalContentAlignment="Stretch" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <TextBlock Text="&#xE72C;" FontFamily="{StaticResource PilotIconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBlock x:Name="RejoinText" Text="Voltar ao último servidor" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="240" />
                         </StackPanel>
                     </Button>
 
