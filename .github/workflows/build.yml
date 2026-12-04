@@ -83,7 +83,7 @@ jobs:
           dotnet publish src/PilotStrap.FreeStyle/PilotStrap.FreeStyle.csproj
           -c ${{ env.CONFIGURATION }} -r ${{ env.RUNTIME }} --self-contained true
           -p:PublishSingleFile=true -p:ContinuousIntegrationBuild=true -p:DebugType=none
-          -o out/freestyle
+          -o out/unsigned
 
       - name: Conferir metadados e gerar SHA256SUMS
         shell: pwsh
@@ -91,9 +91,9 @@ jobs:
           # Cada edição tem a própria versão (ex.: Leagues congelada enquanto o FreeStyle avança).
           $editions = @{
             "out/unsigned/PilotStrap-Leagues.exe"   = "src/PilotStrap.Leagues/PilotStrap.Leagues.csproj"
-            "out/freestyle/PilotStrap-FreeStyle.exe" = "src/PilotStrap.FreeStyle/PilotStrap.FreeStyle.csproj"
+            "out/unsigned/PilotStrap-FreeStyle.exe" = "src/PilotStrap.FreeStyle/PilotStrap.FreeStyle.csproj"
           }
-          $exes = "out/unsigned/PilotStrap-Leagues.exe", "out/freestyle/PilotStrap-FreeStyle.exe"
+          $exes = "out/unsigned/PilotStrap-Leagues.exe", "out/unsigned/PilotStrap-FreeStyle.exe"
           foreach ($exe in $exes) {
             [xml]$proj = Get-Content $editions[$exe]
             $expected = ($proj.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
@@ -103,13 +103,9 @@ jobs:
             if (-not $info.FileVersion.StartsWith($expected)) { throw "$exe com versão $($info.FileVersion) (esperado $expected)." }
             Write-Host "$((Split-Path $exe -Leaf)) | $($info.ProductName) | $($info.FileVersion)"
           }
-          # Leagues: só o exe. FreeStyle: .zip com o exe e as DLLs nativas do WPF ao lado (sem extrair para %TEMP%,
-          # o que antivírus bloqueiam em exe novo sem assinatura). O exe da FreeStyle sozinho não abre.
+          # Mantém só os dois executáveis no artefato.
           Get-ChildItem out/unsigned -Exclude *.exe | Remove-Item -Recurse -Force
-          Get-ChildItem out/freestyle -Exclude *.exe, *.dll | Remove-Item -Recurse -Force
-          Compress-Archive -Path out/freestyle/* -DestinationPath out/unsigned/PilotStrap-FreeStyle.zip
-          $files = "out/unsigned/PilotStrap-Leagues.exe", "out/freestyle/PilotStrap-FreeStyle.exe", "out/unsigned/PilotStrap-FreeStyle.zip"
-          $lines = foreach ($f in $files) { "{0}  {1}" -f (Get-FileHash $f -Algorithm SHA256).Hash.ToLower(), (Split-Path $f -Leaf) }
+          $lines = foreach ($exe in $exes) { "{0}  {1}" -f (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower(), (Split-Path $exe -Leaf) }
           [IO.File]::WriteAllText("out/unsigned/SHA256SUMS.txt", ($lines -join "`n") + "`n")
           Get-Content out/unsigned/SHA256SUMS.txt
 

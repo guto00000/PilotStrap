@@ -10,9 +10,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>PilotStrap-FreeStyle</AssemblyName>
     <ApplicationIcon>Assets\freestyle.ico</ApplicationIcon>
-    <!-- DLLs nativas do WPF ficam ao lado do exe (vai em .zip): sem extrair para %TEMP%\.net, que antivírus (Kaspersky)
-         bloqueiam em exe novo sem assinatura e o app nem abre (0x800080A0). -->
-    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    <!-- Exe único como os outros bootstrappers: as DLLs nativas do WPF vão para %TEMP%\.net na 1ª abertura.
+         Antivírus podem barrar isso em exe novo sem assinatura (0x800080A0) até conhecerem o hash. -->
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <!-- Código já compilado no exe: a janela abre ~0,5 s mais rápido (exe ~82 → ~101 MB). -->
     <PublishReadyToRun>true</PublishReadyToRun>
