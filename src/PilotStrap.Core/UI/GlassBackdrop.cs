@@ -30,15 +30,18 @@ public static class GlassBackdrop
     // Fundo acrílico do sistema existe a partir do Windows 11 22H2 (build 22621).
     public static bool IsSupported => Environment.OSVersion.Version.Build >= 22621;
 
-    /// <summary>Chamar no construtor da janela, depois de InitializeComponent.</summary>
-    public static void Enable(Window window)
+    /// <summary>
+    /// Chamar no construtor da janela, depois de InitializeComponent. windowAlpha: quanto o fundo cobre o
+    /// acrílico (0xC8 = quase preto, para páginas cheias de texto; 0x6B = o vidro do site, 42%).
+    /// </summary>
+    public static void Enable(Window window, byte windowAlpha = 0xC8)
     {
         if (!IsSupported)
             return;
-        window.SourceInitialized += (_, _) => Apply(window);
+        window.SourceInitialized += (_, _) => Apply(window, windowAlpha);
     }
 
-    private static void Apply(Window window)
+    private static void Apply(Window window, byte windowAlpha)
     {
         var hwnd = new WindowInteropHelper(window).Handle;
         int on = 1, round = CornerRound, acrylic = BackdropAcrylic;
@@ -56,7 +59,7 @@ public static class GlassBackdrop
             target.BackgroundColor = Colors.Transparent;
 
         // Quase preto como o modo night do site; o acrílico aparece de leve por baixo. As barras já são vidro no tema.
-        window.Background = Tint(window, "WindowBackgroundBrush", 0xC8);
+        window.Background = Tint(window, "WindowBackgroundBrush", windowAlpha);
     }
 
     private static Brush Tint(Window window, string key, byte alpha)
