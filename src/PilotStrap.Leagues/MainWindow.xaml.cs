@@ -35,6 +35,7 @@ public partial class MainWindow : Window
         PresenceMonitor monitor)
     {
         InitializeComponent();
+        GlassBackdrop.Enable(this);
         _env = env;
         _policy = policy;
         _config = config;

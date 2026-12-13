@@ -25,7 +25,7 @@
         </Grid.RowDefinitions>
 
         <!-- ===================== Barra de título ===================== -->
-        <Border Grid.Row="0" Background="{StaticResource TitleBarBrush}">
+        <Border Grid.Row="0" Background="{DynamicResource TitleBarBrush}">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -75,7 +75,7 @@
                 </Grid.RowDefinitions>
 
                 <!-- Abas no topo (sem barra lateral) -->
-                <Border Grid.Row="0" Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="14,0,16,0">
+                <Border Grid.Row="0" Background="{DynamicResource SidebarBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="14,0,16,0">
                     <Grid Height="46">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -527,7 +527,7 @@
                 </ScrollViewer>
 
                 <!-- Barra inferior: preparo + launch -->
-                <Border Grid.Row="2" Background="{StaticResource FooterBarBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="30,14,30,16">
+                <Border Grid.Row="2" Background="{DynamicResource FooterBarBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="30,14,30,16">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />

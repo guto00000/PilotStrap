@@ -36,9 +36,19 @@
     <SolidColorBrush x:Key="ObsidianBgBrush" Color="{StaticResource ObsidianBgColor}" />
     <SolidColorBrush x:Key="SlateSurfaceBrush" Color="{StaticResource SlateSurfaceColor}" />
     <SolidColorBrush x:Key="SlateElevatedBrush" Color="{StaticResource SlateElevatedColor}" />
-    <SolidColorBrush x:Key="CardSurfaceBrush" Color="{StaticResource CardSurfaceColor}" />
-    <SolidColorBrush x:Key="CardHoverBrush" Color="{StaticResource CardHoverColor}" />
-    <SolidColorBrush x:Key="BorderSubtleBrush" Color="{StaticResource BorderSubtleColor}" />
+    <!-- Vidro: branco translúcido com brilho na borda de cima (sobre o fundo acrílico) -->
+    <LinearGradientBrush x:Key="CardSurfaceBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Offset="0" Color="#17FFFFFF" />
+        <GradientStop Offset="1" Color="#0AFFFFFF" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="CardHoverBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Offset="0" Color="#22FFFFFF" />
+        <GradientStop Offset="1" Color="#12FFFFFF" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="BorderSubtleBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Offset="0" Color="#38FFFFFF" />
+        <GradientStop Offset="1" Color="#10FFFFFF" />
+    </LinearGradientBrush>
     <SolidColorBrush x:Key="DividerBrush" Color="{StaticResource DividerColor}" />
     <SolidColorBrush x:Key="MangoGoldBrush" Color="{StaticResource MangoGoldColor}" />
     <SolidColorBrush x:Key="AmberAccentBrush" Color="{StaticResource AmberAccentColor}" />

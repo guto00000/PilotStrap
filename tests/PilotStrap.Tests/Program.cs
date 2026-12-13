@@ -1309,6 +1309,12 @@ try
         }
     }
 
+    // Miniplayer do Spotify: reconhece o app da Store e o instalador clássico, e nada além disso.
+    Assert(PilotStrap.FreeStyle.Play.SpotifyNowPlaying.IsSpotify("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify")
+           && PilotStrap.FreeStyle.Play.SpotifyNowPlaying.IsSpotify("Spotify.exe")
+           && !PilotStrap.FreeStyle.Play.SpotifyNowPlaying.IsSpotify("chrome.exe")
+           && !PilotStrap.FreeStyle.Play.SpotifyNowPlaying.IsSpotify(null), "Miniplayer só pega a sessão de mídia do Spotify.");
+
     // 17. Metadados de versão dos executáveis (estúdio dead pilot e versão de cada edição)
     foreach (var (asm, expectedVersion, studio) in new[]
              {

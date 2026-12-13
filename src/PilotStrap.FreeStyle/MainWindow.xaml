@@ -27,7 +27,7 @@
         </Grid.RowDefinitions>
 
         <!-- ===================== Barra de título ===================== -->
-        <Border Grid.Row="0" Background="{StaticResource TitleBarBrush}">
+        <Border Grid.Row="0" Background="{DynamicResource TitleBarBrush}">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -81,7 +81,7 @@
                 </Grid.RowDefinitions>
 
                 <!-- Abas no topo (sem barra lateral) -->
-                <Border Grid.Row="0" Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="14,0,16,0">
+                <Border Grid.Row="0" Background="{DynamicResource SidebarBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="14,0,16,0">
                     <Grid Height="46">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -1522,10 +1522,11 @@
                 </ScrollViewer>
 
                 <!-- Barra inferior: preparo + launch -->
-                <Border Grid.Row="2" Panel.ZIndex="1" Background="{StaticResource FooterBarBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="30,14,30,16">
+                <Border Grid.Row="2" Panel.ZIndex="1" Background="{DynamicResource FooterBarBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="30,14,30,16">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
@@ -1544,7 +1545,21 @@
                             <ProgressBar x:Name="LaunchProgress" Grid.Row="1" Grid.ColumnSpan="2" Minimum="0" Maximum="1" Value="0" Margin="0,8,0,0" Style="{StaticResource PilotProgressBarStyle}" />
                         </Grid>
 
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <!-- Miniplayer do Spotify: só aparece com o app do Spotify aberto -->
+                        <Border x:Name="SpotifyPlayer" Grid.Column="1" Visibility="Collapsed" Style="{StaticResource PilotGlassPillStyle}" Margin="0,0,16,0" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xEC4F;" FontFamily="{StaticResource PilotIconFont}" FontSize="15" Foreground="#1ED760" VerticalAlignment="Center" Margin="4,0,10,0" />
+                                <StackPanel VerticalAlignment="Center" MaxWidth="190" Margin="0,0,8,0">
+                                    <TextBlock x:Name="SpotifyTitle" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="SpotifyArtist" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <Button Content="&#xE892;" ToolTip="Música anterior" Click="OnSpotifyPrevious" Style="{StaticResource PilotCaptionButtonStyle}" Width="30" Height="30" FontSize="11" />
+                                <Button x:Name="SpotifyPlayPause" Content="&#xE768;" ToolTip="Tocar / pausar" Click="OnSpotifyPlayPause" Style="{StaticResource PilotCaptionButtonStyle}" Width="30" Height="30" FontSize="13" />
+                                <Button Content="&#xE893;" ToolTip="Próxima música" Click="OnSpotifyNext" Style="{StaticResource PilotCaptionButtonStyle}" Width="30" Height="30" FontSize="11" />
+                            </StackPanel>
+                        </Border>
+
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="PrepareButton" Click="OnPrepareOnly" Style="{StaticResource PilotSecondaryButtonStyle}" Height="38" Margin="0,0,10,0">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE896;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
