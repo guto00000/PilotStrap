@@ -56,8 +56,10 @@ jobs:
             [PSCustomObject]@{ Raw = $raw; Parsed = [version]$raw }
           }
           $version = ($versions | Sort-Object Parsed -Descending | Select-Object -First 1).Raw
-          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -ne "v$version" -and "${{ github.ref_name }}" -ne "freestyle-v$version") {
-            throw "A tag ${{ github.ref_name }} não bate com a versão do projeto ($version)."
+          # Cada edição tem a própria versão: a tag precisa bater com a de alguma delas (ex.: v1.3.1 da Leagues).
+          $tags = $versions | ForEach-Object { "v$($_.Raw)"; "freestyle-v$($_.Raw)" }
+          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -notin $tags) {
+            throw "A tag ${{ github.ref_name }} não bate com a versão de nenhuma edição ($($versions.Raw -join ', '))."
           }
           "version=$version" >> $env:GITHUB_OUTPUT
           Write-Host "PilotStrap $version"

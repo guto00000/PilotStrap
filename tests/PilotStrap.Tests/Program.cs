@@ -1328,9 +1328,9 @@ try
     // 17. Metadados de versão dos executáveis (estúdio dead pilot e versão de cada edição)
     foreach (var (asm, expectedVersion, studio) in new[]
              {
-                 (typeof(LeaguesHardcodedPolicy).Assembly, "1.3.0", "dead pilot"),
-                 (typeof(SafeZipExtractor).Assembly, "1.3.0", "dead pilot"),
-                 (typeof(FreeStyleEditionPolicy).Assembly, "1.10.0", "dead pilot")
+                 (typeof(LeaguesHardcodedPolicy).Assembly, "1.3.1", "dead pilot"),
+                 (typeof(SafeZipExtractor).Assembly, "1.3.1", "dead pilot"),
+                 (typeof(FreeStyleEditionPolicy).Assembly, "1.11.0", "dead pilot")
              })
     {
         var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(asm.Location);

@@ -9,7 +9,7 @@ Bootstrapper open-source de Roblox em C# (.NET 8 / WPF), projetado com dois exec
 
 <p align="center">
   <a href="https://github.com/guto00000/PilotStrap/releases/latest"><b>⬇ FreeStyle (Roblox normal)</b></a> ·
-  <a href="https://github.com/guto00000/PilotStrap/releases/tag/v1.3.0"><b>⬇ Leagues (ligas / PC Check)</b></a> ·
+  <a href="https://github.com/guto00000/PilotStrap/releases/tag/v1.3.1"><b>⬇ Leagues (ligas / PC Check)</b></a> ·
   <a href="#league--pc-check-staff-notice">League &amp; PC Check staff</a> ·
   <a href="#code-signing-policy">Code signing policy</a> ·
   <a href="#privacy-policy--política-de-privacidade">Privacy policy</a> ·
@@ -21,8 +21,8 @@ Bootstrapper open-source de Roblox em C# (.NET 8 / WPF), projetado com dois exec
 ## Download e verificação
 
 1. Baixe a edição que você quer. São executáveis únicos (`win-x64`, self-contained): não precisam de instalação nem do .NET instalado.
-   - **FreeStyle** (Roblox normal / treino): [última release](https://github.com/guto00000/PilotStrap/releases/latest) → `PilotStrap-FreeStyle.exe` (v1.6.0).
-   - **Leagues** (ligas / PC Check): [release v1.3.0](https://github.com/guto00000/PilotStrap/releases/tag/v1.3.0) → `PilotStrap-Leagues.exe`. A Leagues está congelada enquanto passa por análise, então ela não sai nas releases novas do FreeStyle (o binário congelado da v1.3.0 ainda traz o nome antigo do estúdio nos metadados).
+   - **FreeStyle** (Roblox normal / treino): [última release](https://github.com/guto00000/PilotStrap/releases/latest) → `PilotStrap-FreeStyle.exe` (v1.11.0).
+   - **Leagues** (ligas / PC Check): [release v1.3.1](https://github.com/guto00000/PilotStrap/releases/tag/v1.3.1) → `PilotStrap-Leagues.exe`. A Leagues só recebe mudanças de visual e estabilidade; as travas de PC Check (240 FPS etc.) não mudam.
 2. Confira o SHA-256 com o [`SHA256SUMS.txt`](SHA256SUMS.txt) da release:
    ```powershell
    Get-FileHash .\PilotStrap-Leagues.exe -Algorithm SHA256
