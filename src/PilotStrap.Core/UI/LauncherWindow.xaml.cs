@@ -68,7 +68,7 @@ public partial class LauncherWindow : Window
     public LauncherWindow(LauncherOptions options)
     {
         InitializeComponent();
-        GlassBackdrop.Enable(this, windowAlpha: 0x6B); // launcher pequeno: vidro de verdade, o fundo aparece
+        GlassBackdrop.Enable(this, windowAlpha: 0x38); // launcher: transparente, o que está atrás aparece borrado
         _options = options;
 
         Title = options.WindowTitle;

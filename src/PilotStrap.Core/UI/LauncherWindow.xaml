@@ -5,6 +5,8 @@
         Width="680"
         SizeToContent="Height"
         ResizeMode="CanMinimize"
+        WindowStyle="None"
+        AllowsTransparency="True"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource WindowBackgroundBrush}"
         BorderBrush="{DynamicResource BorderSubtleBrush}"
