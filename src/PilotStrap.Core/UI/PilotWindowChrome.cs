@@ -29,8 +29,9 @@ public static class PilotWindowChrome
 
         void Sync()
         {
-            // Com WindowChrome, a janela maximizada passa ~7px de cada borda da tela.
-            root.Margin = window.WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
+            // Com WindowChrome, a janela maximizada passa ~7px de cada borda da tela. Janela transparente
+            // (GlassBackdrop) já é limitada à área útil do monitor, então não passa.
+            root.Margin = window.WindowState == WindowState.Maximized && !window.AllowsTransparency ? new Thickness(7) : new Thickness(0);
             if (maximize is not null)
             {
                 maximize.Content = window.WindowState == WindowState.Maximized ? RestoreGlyph : MaximizeGlyph;

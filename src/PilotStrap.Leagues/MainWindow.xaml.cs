@@ -35,7 +35,7 @@ public partial class MainWindow : Window
         PresenceMonitor monitor)
     {
         InitializeComponent();
-        GlassBackdrop.Enable(this);
+        GlassBackdrop.Enable(this, windowAlpha: 0x55); // transparente; os cards de vidro seguram o texto
         _env = env;
         _policy = policy;
         _config = config;

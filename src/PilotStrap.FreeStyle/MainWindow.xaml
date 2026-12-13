@@ -8,6 +8,8 @@
         MinWidth="1020"
         MinHeight="700"
         WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        AllowsTransparency="True"
         Background="{StaticResource WindowBackgroundBrush}"
         Foreground="{StaticResource TextPrimaryBrush}"
         FontFamily="Segoe UI Variable Text, Segoe UI"

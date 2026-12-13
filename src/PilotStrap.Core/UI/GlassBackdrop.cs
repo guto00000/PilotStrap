@@ -65,6 +65,8 @@ public static class GlassBackdrop
         {
             if (BlurBehind(hwnd))
                 window.Background = Tint(window, "WindowBackgroundBrush", windowAlpha);
+            // Sem moldura do Windows, maximizar cobriria a barra de tarefas: limita à área útil do monitor.
+            HwndSource.FromHwnd(hwnd)?.AddHook(KeepOffTaskbar);
             return;
         }
 
@@ -82,6 +84,40 @@ public static class GlassBackdrop
 
         // Véu preto neutro do modo night do site por cima do acrílico. As barras já são vidro no tema.
         window.Background = Tint(window, "WindowBackgroundBrush", windowAlpha);
+    }
+
+    private const int WmGetMinMaxInfo = 0x0024;
+    private const int MonitorDefaultToNearest = 2;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Rect { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo { public int Size; public Rect Monitor, Work; public int Flags; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MinMaxInfo { public int ResX, ResY, MaxSizeX, MaxSizeY, MaxPosX, MaxPosY, MinTrackX, MinTrackY, MaxTrackX, MaxTrackY; }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, int flags);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+
+    private static IntPtr KeepOffTaskbar(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg != WmGetMinMaxInfo)
+            return IntPtr.Zero;
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfo(MonitorFromWindow(hwnd, MonitorDefaultToNearest), ref info))
+            return IntPtr.Zero;
+        var mmi = Marshal.PtrToStructure<MinMaxInfo>(lParam);
+        mmi.MaxPosX = info.Work.Left - info.Monitor.Left;
+        mmi.MaxPosY = info.Work.Top - info.Monitor.Top;
+        mmi.MaxSizeX = info.Work.Right - info.Work.Left;
+        mmi.MaxSizeY = info.Work.Bottom - info.Work.Top;
+        Marshal.StructureToPtr(mmi, lParam, false);
+        return IntPtr.Zero; // deixa o WPF aplicar MinWidth/MinHeight por cima
     }
 
     private static bool BlurBehind(IntPtr hwnd)
