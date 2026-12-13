@@ -8,8 +8,8 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <FontFamily x:Key="PilotIconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
-    <CornerRadius x:Key="PilotCardRadius">6</CornerRadius>
-    <CornerRadius x:Key="PilotControlRadius">4</CornerRadius>
+    <CornerRadius x:Key="PilotCardRadius">12</CornerRadius>
+    <CornerRadius x:Key="PilotControlRadius">8</CornerRadius>
 
     <!-- ===================== Tipografia ===================== -->
 

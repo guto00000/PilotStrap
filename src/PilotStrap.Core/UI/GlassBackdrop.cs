@@ -55,16 +55,13 @@ public static class GlassBackdrop
         if (HwndSource.FromHwnd(hwnd)?.CompositionTarget is { } target)
             target.BackgroundColor = Colors.Transparent;
 
-        // Translúcido o bastante para o acrílico aparecer, escuro o bastante para o texto ler bem.
-        window.Background = Tint(window, "WindowBackgroundBrush", 0xA6);
-        window.Resources["TitleBarBrush"] = Tint(window, "TitleBarBrush", 0x8C);
-        window.Resources["SidebarBrush"] = Tint(window, "SidebarBrush", 0x8C);
-        window.Resources["FooterBarBrush"] = Tint(window, "FooterBarBrush", 0x8C);
+        // Quase preto como o modo night do site; o acrílico aparece de leve por baixo. As barras já são vidro no tema.
+        window.Background = Tint(window, "WindowBackgroundBrush", 0xC8);
     }
 
     private static Brush Tint(Window window, string key, byte alpha)
     {
-        var color = (window.TryFindResource(key) as SolidColorBrush)?.Color ?? Color.FromRgb(0x0E, 0x10, 0x13);
+        var color = (window.TryFindResource(key) as SolidColorBrush)?.Color ?? Color.FromRgb(0x05, 0x05, 0x05);
         var brush = new SolidColorBrush(Color.FromArgb(alpha, color.R, color.G, color.B));
         brush.Freeze();
         return brush;
