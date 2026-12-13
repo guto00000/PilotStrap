@@ -178,6 +178,7 @@ public partial class App : Application
         void UpdateTray() => tray.Update(TrayPlanner.Plan(monitor.IsRobloxRunning, monitor.Current));
         monitor.SessionUpdated += _ => Dispatcher.InvokeAsync(UpdateTray);
         UpdateTray();
+        AddSpotifyToTray(tray.Menu);
 
         if (LaunchArguments.HasFlag(e.Args, "--settings"))
         {
@@ -204,6 +205,7 @@ public partial class App : Application
                 && RejoinPlanner.BuildRejoinUri(last.PlaceId, last.LastJobId) is { } rejoinUri
                     ? (string.IsNullOrWhiteSpace(last.Name) ? $"Place {last.PlaceId}" : last.Name, rejoinUri)
                     : null,
+            Companion = () => new SpotifyMiniPlayer(),
             WatermarkText = WatermarkText,
             IconPackUri = "pack://application:,,,/Assets/freestyle.ico",
             IsolatedFolder = env.RootDirectory,
@@ -282,6 +284,35 @@ public partial class App : Application
     /// Encerra quando não há janela aberta e nada precisa do app (Discord, DLDSR, programas para fechar junto).
     /// Se algo precisa: sai quando o Roblox fecha; logo depois de um launch espera até 2 min o Roblox aparecer.
     /// </summary>
+    /// <summary>
+    /// Música no menu da bandeja (é o que fica à mão durante o jogo): a faixa atual, tocar/pausar e próxima.
+    /// Lido ao abrir o menu; some se o Spotify não estiver aberto.
+    /// </summary>
+    private static void AddSpotifyToTray(System.Windows.Controls.ContextMenu menu)
+    {
+        var spotify = new SpotifyNowPlaying();
+        var track = new System.Windows.Controls.MenuItem { IsEnabled = false };
+        var playPause = new System.Windows.Controls.MenuItem();
+        var next = new System.Windows.Controls.MenuItem { Header = "Próxima música" };
+        var separator = new System.Windows.Controls.Separator();
+        System.Windows.Controls.Control[] items = [track, playPause, next, separator];
+        playPause.Click += async (_, _) => await spotify.PlayPauseAsync();
+        next.Click += async (_, _) => await spotify.NextAsync();
+        for (var i = 0; i < items.Length; i++)
+            menu.Items.Insert(2 + i, items[i]); // depois do cabeçalho "Jogando: ..." e do separador
+
+        menu.Opened += async (_, _) =>
+        {
+            var now = await spotify.ReadAsync();
+            foreach (var item in items)
+                item.Visibility = now is null ? Visibility.Collapsed : Visibility.Visible;
+            if (now is null)
+                return;
+            track.Header = now.Artist.Length > 0 ? $"Spotify: {now.Title} — {now.Artist}" : $"Spotify: {now.Title}";
+            playPause.Header = now.IsPlaying ? "Pausar a música" : "Tocar a música";
+        };
+    }
+
     private void ExitIfIdle()
     {
         if (_monitor is null || Windows.Cast<Window>().Any(w => w.IsVisible) || Volatile.Read(ref _launchesInFlight) > 0)

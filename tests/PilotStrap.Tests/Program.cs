@@ -1314,6 +1314,16 @@ try
            && PilotStrap.FreeStyle.Play.SpotifyNowPlaying.IsSpotify("Spotify.exe")
            && !PilotStrap.FreeStyle.Play.SpotifyNowPlaying.IsSpotify("chrome.exe")
            && !PilotStrap.FreeStyle.Play.SpotifyNowPlaying.IsSpotify(null), "Miniplayer só pega a sessão de mídia do Spotify.");
+    {
+        var spT0 = new DateTimeOffset(2026, 12, 13, 20, 0, 0, TimeSpan.Zero);
+        var song = new PilotStrap.FreeStyle.Play.NowPlaying("A", "B", "C", true, TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(3), spT0);
+        Assert(song.PositionNow(spT0.AddSeconds(15)) == TimeSpan.FromSeconds(45), "Tocando: a posição anda com o relógio.");
+        Assert((song with { IsPlaying = false }).PositionNow(spT0.AddSeconds(15)) == TimeSpan.FromSeconds(30), "Pausado: a posição fica parada.");
+        Assert(song.PositionNow(spT0.AddMinutes(10)) == TimeSpan.FromMinutes(3) && song.Progress(spT0.AddMinutes(10)) == 1, "A posição nunca passa do fim da música.");
+        Assert((song with { Duration = TimeSpan.Zero }).Progress(spT0) == 0, "Sem duração informada, a barra fica vazia.");
+        Assert(PilotStrap.FreeStyle.Play.NowPlaying.Clock(TimeSpan.FromSeconds(83)) == "1:23"
+               && PilotStrap.FreeStyle.Play.NowPlaying.Clock(TimeSpan.FromSeconds(3723)) == "1:02:03", "Relógio m:ss (e h:mm:ss em faixa longa).");
+    }
 
     // 17. Metadados de versão dos executáveis (estúdio dead pilot e versão de cada edição)
     foreach (var (asm, expectedVersion, studio) in new[]

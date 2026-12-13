@@ -23,6 +23,9 @@ public sealed class LauncherOptions
     /// <summary>Opcional: último servidor para voltar direto (nome do jogo, deep link). Null = sem atalho.</summary>
     public Func<(string GameName, string Uri)?>? LastServer { get; init; }
 
+    /// <summary>Opcional: painel extra embaixo do Jogar (ex.: player do Spotify no FreeStyle). Null = nada.</summary>
+    public Func<FrameworkElement?>? Companion { get; init; }
+
     public string? WatermarkText { get; init; }
     public string? IconPackUri { get; init; }
     public required string IsolatedFolder { get; init; }
@@ -90,6 +93,9 @@ public partial class LauncherWindow : Window
             {
             }
         }
+
+        if (options.Companion?.Invoke() is { } companion)
+            CompanionHost.Content = companion;
 
         if (!string.IsNullOrWhiteSpace(options.WatermarkText))
         {

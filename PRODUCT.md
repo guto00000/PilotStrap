@@ -18,5 +18,7 @@ Jogador de Roblox no PC, geralmente à noite, com o jogo já em mente: abre o ap
 
 - O app some quando o Roblox abre (só fica se o Discord, DLDSR ou programas abertos junto precisarem).
 - A edição tem que ser reconhecível de longe: Leagues verde, FreeStyle violeta.
-- Nada de parecer Bloxstrap/Fishstrap: sem barra lateral de ícones, sem cards de vidro em degradê.
+- Nada de parecer Bloxstrap/Fishstrap: sem barra lateral de ícones.
+- Visual de vidro do site da dead pilot (modo night), decidido pelo dono do estúdio em 2026-12-13.
+- FreeStyle é pensado junto com o Spotify: player no launcher, no rodapé e na bandeja durante o jogo.
 - Código 100% próprio, sem bibliotecas de UI de terceiros.

@@ -1,0 +1,107 @@
+<!-- Player do Spotify (FreeStyle): capa, faixa, progresso e controles, no mesmo vidro do app.
+     Usado no launcher e no rodapé das configurações. Some se o Spotify não estiver instalado. -->
+<UserControl x:Class="PilotStrap.FreeStyle.Play.SpotifyMiniPlayer"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Visibility="Collapsed">
+    <UserControl.Resources>
+        <!-- Verde do Spotify: só no que é do Spotify (botão tocar, progresso, ícone). -->
+        <SolidColorBrush x:Key="SpotifyGreen" Color="#1ED760" />
+        <SolidColorBrush x:Key="SpotifyOnGreen" Color="#000000" />
+
+        <Style x:Key="SpotifyPlayButton" TargetType="Button">
+            <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}" />
+            <Setter Property="Width" Value="34" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Foreground" Value="{StaticResource SpotifyOnGreen}" />
+            <Setter Property="FontFamily" Value="{StaticResource PilotIconFont}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="17" Background="{StaticResource SpotifyGreen}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#3BE477" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1AB34D" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource TextPrimaryBrush}" />
+                                <Setter TargetName="Bd" Property="BorderThickness" Value="2" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SpotifySkipButton" TargetType="Button" BasedOn="{StaticResource PilotCaptionButtonStyle}">
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Focusable" Value="True" />
+            <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="False" />
+        </Style>
+    </UserControl.Resources>
+
+    <Border Style="{StaticResource PilotCardStyle}" Padding="8,8,12,8">
+        <Grid>
+            <!-- Tocando / pausado -->
+            <Grid x:Name="PlayingView">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Border Width="46" Height="46" CornerRadius="6" Background="{DynamicResource SlateElevatedBrush}"
+                        Cursor="Hand" ToolTip="Abrir o Spotify" MouseLeftButtonUp="OnOpenSpotify">
+                    <Grid>
+                        <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource PilotIconFont}" FontSize="18"
+                                   Foreground="{StaticResource SpotifyGreen}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Border x:Name="CoverImage" CornerRadius="6" Visibility="Collapsed" />
+                    </Grid>
+                </Border>
+
+                <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="TitleText" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
+                               TextTrimming="CharacterEllipsis" Cursor="Hand" MouseLeftButtonUp="OnOpenSpotify" />
+                    <DockPanel LastChildFill="True" Margin="0,1,0,0">
+                        <TextBlock x:Name="ClockText" DockPanel.Dock="Right" FontFamily="Cascadia Mono, Consolas" FontSize="10.5"
+                                   Foreground="{DynamicResource TextSubtleBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                        <TextBlock x:Name="ArtistText" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                    <Grid x:Name="ProgressTrack" Height="3" Margin="0,7,0,0">
+                        <Border CornerRadius="1.5" Background="#26FFFFFF" />
+                        <Border x:Name="ProgressFill" CornerRadius="1.5" Background="{StaticResource SpotifyGreen}" HorizontalAlignment="Left" Width="0" />
+                    </Grid>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="&#xE892;" ToolTip="Música anterior" Click="OnPrevious" Style="{StaticResource SpotifySkipButton}" />
+                    <Button x:Name="PlayPauseButton" Content="&#xE768;" ToolTip="Tocar" Click="OnPlayPause" Style="{StaticResource SpotifyPlayButton}" Margin="4,0" />
+                    <Button Content="&#xE893;" ToolTip="Próxima música" Click="OnNext" Style="{StaticResource SpotifySkipButton}" />
+                </StackPanel>
+            </Grid>
+
+            <!-- Spotify instalado mas fechado -->
+            <DockPanel x:Name="ClosedView" Visibility="Collapsed" LastChildFill="True">
+                <Border DockPanel.Dock="Left" Width="46" Height="46" CornerRadius="6" Background="{DynamicResource SlateElevatedBrush}">
+                    <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource PilotIconFont}" FontSize="18" Foreground="{StaticResource SpotifyGreen}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <Button DockPanel.Dock="Right" Content="Abrir o Spotify" Click="OnOpenSpotify" Style="{StaticResource PilotSecondaryButtonStyle}" VerticalAlignment="Center" />
+                <StackPanel Margin="12,0" VerticalAlignment="Center">
+                    <TextBlock Text="Spotify" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Abra o app para controlar a música daqui e da bandeja durante o jogo." FontSize="11.5"
+                               Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+            </DockPanel>
+        </Grid>
+    </Border>
+</UserControl>

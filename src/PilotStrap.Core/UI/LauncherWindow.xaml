@@ -42,6 +42,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <!-- Barra de título -->
@@ -154,8 +155,11 @@
                 </StackPanel>
             </Grid>
 
+            <!-- Painel da edição (FreeStyle: Spotify) -->
+            <ContentControl x:Name="CompanionHost" Grid.Row="2" Margin="22,0,24,18" Focusable="False" />
+
             <!-- Progresso do launch -->
-            <Border x:Name="StatusPanel" Grid.Row="2" Background="{DynamicResource FooterBarBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0"
+            <Border x:Name="StatusPanel" Grid.Row="3" Background="{DynamicResource FooterBarBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0"
                     Padding="22,12,24,14" Visibility="Collapsed">
                 <Grid>
                     <Grid.RowDefinitions>
@@ -174,7 +178,7 @@
             </Border>
 
             <!-- Marca d'água da edição (só quando a edição define uma) -->
-            <Border x:Name="WatermarkBar" Grid.Row="3" Padding="10,5" Visibility="Collapsed"
+            <Border x:Name="WatermarkBar" Grid.Row="4" Padding="10,5" Visibility="Collapsed"
                     Background="{DynamicResource EditionBadgeBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0">
                 <TextBlock x:Name="WatermarkText" HorizontalAlignment="Center" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource EditionBadgeTextBrush}" />
             </Border>

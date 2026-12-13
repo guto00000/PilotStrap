@@ -163,32 +163,8 @@ public partial class MainWindow : Window
         ApplyNavigation(target);
     }
 
-    // ===================== Miniplayer do Spotify =====================
-
-    private readonly SpotifyNowPlaying _spotify = new();
-    private readonly System.Windows.Threading.DispatcherTimer _spotifyTimer = new() { Interval = TimeSpan.FromSeconds(2) };
-
-    private async Task RefreshSpotifyAsync()
-    {
-        var now = await _spotify.ReadAsync();
-        SpotifyPlayer.Visibility = now is null ? Visibility.Collapsed : Visibility.Visible;
-        if (now is null)
-            return;
-        SpotifyTitle.Text = now.Title.Length > 0 ? now.Title : "Spotify";
-        SpotifyArtist.Text = now.Artist;
-        SpotifyPlayer.ToolTip = now.Artist.Length > 0 ? $"{now.Title} — {now.Artist}" : now.Title;
-        SpotifyPlayPause.Content = now.IsPlaying ? "\uE769" : "\uE768"; // pausar : tocar
-    }
-
-    private async void OnSpotifyPlayPause(object sender, RoutedEventArgs e) { await _spotify.PlayPauseAsync(); await RefreshSpotifyAsync(); }
-    private async void OnSpotifyNext(object sender, RoutedEventArgs e) { await _spotify.NextAsync(); await RefreshSpotifyAsync(); }
-    private async void OnSpotifyPrevious(object sender, RoutedEventArgs e) { await _spotify.PreviousAsync(); await RefreshSpotifyAsync(); }
-
     private async void OnWindowLoaded(object sender, RoutedEventArgs e)
     {
-        _spotifyTimer.Tick += async (_, _) => await RefreshSpotifyAsync();
-        _spotifyTimer.Start();
-        _ = RefreshSpotifyAsync();
         _ = RefreshUpdateAsync(force: false);
         _ = RefreshAllowlistAsync();
         await PrepareClientAsync();
@@ -544,7 +520,6 @@ public partial class MainWindow : Window
     {
         _monitor.SessionUpdated -= OnMonitorSessionUpdated;
         _monitor.HistoryChanged -= OnMonitorHistoryChanged;
-        _spotifyTimer.Stop();
         base.OnClosed(e);
     }
 
