@@ -165,15 +165,17 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="StatusText" Text="Preparando..." FontSize="12.5" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"
+                    <TextBlock x:Name="StatusText" Text="Preparando..." FontSize="12.5" TextWrapping="Wrap" MaxHeight="72" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"
                                ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                     <TextBlock x:Name="PercentText" Grid.Column="1" Text="0%" FontFamily="Cascadia Mono, Consolas" FontSize="12" Foreground="{DynamicResource MangoGoldBrush}" />
                     <ProgressBar x:Name="LaunchProgress" Grid.Row="1" Grid.ColumnSpan="2" Minimum="0" Maximum="1" Margin="0,8,0,0" Style="{StaticResource PilotProgressBarStyle}" />
+                    <TextBlock x:Name="StepsText" Grid.Row="2" Grid.ColumnSpan="2" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
                 </Grid>
             </Border>
 

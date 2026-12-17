@@ -111,7 +111,7 @@ public sealed class PresenceMonitor : IDisposable
 
                 if (changed)
                 {
-                    _history.Save();
+                    TrySaveHistory();
                     HistoryChanged?.Invoke();
                     _ = Task.Run(SeedHistoryAsync); // completa a thumbnail 16:9 do jogo novo
                 }
@@ -149,15 +149,28 @@ public sealed class PresenceMonitor : IDisposable
             _playUnsaved += elapsed;
         }
 
-        if (_playUnsaved > TimeSpan.Zero && (placeId != _playPlaceId || _playUnsaved >= TimeSpan.FromMinutes(1)))
+        if (_playUnsaved > TimeSpan.Zero && (placeId is null || placeId != _playPlaceId || _playUnsaved >= TimeSpan.FromMinutes(1)) && TrySaveHistory())
         {
-            _history.Save();
             _playUnsaved = TimeSpan.Zero;
             HistoryChanged?.Invoke();
         }
 
         _playPlaceId = placeId;
         _playLastTickUtc = nowUtc;
+    }
+
+    /// <summary>Arquivo preso: tenta de novo no próximo ciclo, sem deixar de avisar quem espera o Roblox fechar.</summary>
+    private bool TrySaveHistory()
+    {
+        try
+        {
+            _history.Save();
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private void UpdateDiscord(ServerSessionInfo? session)

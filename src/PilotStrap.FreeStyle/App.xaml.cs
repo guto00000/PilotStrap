@@ -46,6 +46,9 @@ public partial class App : Application
         // volta da resolução (DLDSR) continuam em segundo plano e o processo sai sozinho quando o Roblox fecha.
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
+        var policy = new FreeStyleEditionPolicy();
+        var env = new IsolatedEnvironment(policy.IsolatedFolderName);
+
         // Rede de segurança: arquivo travado/sem permissão em qualquer handler da interface vira aviso, não fecha o app.
         // Qualquer outro erro continua derrubando (para não esconder bug).
         DispatcherUnhandledException += (_, args) =>
@@ -53,12 +56,21 @@ public partial class App : Application
             if (SaveErrors.IsFileProblem(args.Exception))
             {
                 args.Handled = true;
+                ErrorReport.Write(env, args.Exception);
                 MessageBox.Show(SaveErrors.DescribeLong(args.Exception), "PilotStrap FreeStyle", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         };
 
-        var policy = new FreeStyleEditionPolicy();
-        var env = new IsolatedEnvironment(policy.IsolatedFolderName);
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            if (args.ExceptionObject is Exception error)
+            {
+                ErrorReport.Write(env, error);
+                MessageBox.Show($"O PilotStrap teve um erro e vai fechar: {error.Message}\n\nAbra de novo e use Geral > Diagnóstico para copiar os detalhes.",
+                    "PilotStrap FreeStyle", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        };
+
         var config = ClientAppSettingsManager.LoadConfig(env);
 
         // Roblox Studio (link roblox-studio:, login roblox-studio-auth: ou arquivo .rbxl): caminho próprio, não mexe no jogo.
@@ -98,7 +110,7 @@ public partial class App : Application
 
         // Um único ReShade e um único monitor (Discord: strap + jogo, e o "Continuar jogando") para todas as janelas.
         _reshade = new ReShadeManager(env);
-        _monitor = new PresenceMonitor(EditionKind.FreeStyle, config, new GameHistoryStore(env));
+        _monitor = new PresenceMonitor(EditionKind.FreeStyle, config, new GameHistoryStore(env) { TracksWeek = true });
         var reshade = _reshade;
         var monitor = _monitor;
 
@@ -107,18 +119,24 @@ public partial class App : Application
         var dldsr = _dldsr;
         dldsr.RecoverIfNeeded(RobloxActivityWatcher.IsPlayerRunning());
         monitor.SessionUpdated += _ => dldsr.OnRobloxState(monitor.IsRobloxRunning);
-        monitor.SessionUpdated += _ => Dispatcher.InvokeAsync(ExitIfIdle);
-        monitor.Start();
 
         var overlay = new OverlayController(reshade);
         var integrations = new IntegrationRunner(env);
         monitor.SessionUpdated += _ => integrations.OnRobloxState(monitor.IsRobloxRunning);
         var prep = new FreeStyleLaunchPrep(env, config, reshade, dldsr, overlay, integrations);
 
-        // Só fica aberto com o Roblox rodando se algo precisar (o overlay do ReShade é outro processo e se vira sozinho).
-        _needsBackground = () => config.EnableDiscordRichPresence || dldsr.IsActive || integrations.HasPendingClose;
+        // Antes do ExitIfIdle: quando o Roblox fecha, o app espera o download da versão nova terminar.
+        _predownloader = prep.Predownloader;
+        monitor.SessionUpdated += _ => prep.Predownloader.Tick(monitor.IsRobloxRunning, Volatile.Read(ref _launchesInFlight) > 0, DateTimeOffset.UtcNow);
+        monitor.SessionUpdated += _ => Dispatcher.InvokeAsync(ExitIfIdle);
 
-        async Task LaunchAsync(string? uri, IProgress<(string Status, double Progress)> progress)
+        // Só fica aberto com o Roblox rodando se algo precisar (o overlay do ReShade é outro processo e se vira sozinho).
+        _needsBackground = () => config.EnableDiscordRichPresence || config.ZeroMsMode || config.ShowServerNotice || dldsr.IsActive || integrations.HasPendingClose;
+        monitor.Start();
+
+        Task LaunchAsync(string? uri, IProgress<(string Status, double Progress)> progress) => LaunchAvoidingAsync(uri, progress, avoidJobId: null);
+
+        async Task LaunchAvoidingAsync(string? uri, IProgress<(string Status, double Progress)> progress, string? avoidJobId)
         {
             Interlocked.Increment(ref _launchesInFlight);
             try
@@ -126,13 +144,21 @@ public partial class App : Application
                 // Lista de FastFlags aceitas pelo Roblox (no máximo 1 busca por dia; sem rede usa a salva). O launch
                 // espera no máximo 1,5 s: com rede ruim a busca termina em segundo plano e vale no próximo launch.
                 await Task.WhenAny(RefreshAllowlistOnce(env), Task.Delay(TimeSpan.FromSeconds(1.5)));
-                await RobloxBootstrapperRunner.LaunchAsync(env, policy, config, uri, progress, preLaunchHook: prep.PrepareAsync);
+                await prep.Predownloader.StopAsync();
+                uri = await prep.PickServerAsync(uri, progress, avoidJobId);
+                await RobloxBootstrapperRunner.LaunchAsync(env, policy, config, uri, progress, preLaunchHook: prep.HookFor(uri));
             }
             finally
             {
                 _lastLaunchUtc = DateTimeOffset.UtcNow;
                 Interlocked.Decrement(ref _launchesInFlight);
             }
+        }
+
+        string DescribeAndLog(Exception error)
+        {
+            ErrorReport.Write(env, error);
+            return LaunchErrors.Describe(error);
         }
 
         void OpenSettings(string? page)
@@ -169,15 +195,57 @@ public partial class App : Application
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Não deu para reentrar: {ex.Message}", "PilotStrap FreeStyle", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show($"Não deu para reentrar: {DescribeAndLog(ex)}", "PilotStrap FreeStyle", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
-        _tray = new TrayIcon(() => OpenSettings(null), Shutdown, RejoinFromTray);
+        var homeCountry = System.Globalization.RegionInfo.CurrentRegion.TwoLetterISORegionName;
+
+        // Procura outro servidor no país; se não achar, quem escolhe é o Roblox (se cair longe de novo, avisa de novo).
+        async void TryOtherServer()
+        {
+            if (monitor.Current is not { } current
+                || MessageBox.Show("Sair desta partida e tentar outro servidor?", "PilotStrap FreeStyle",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            {
+                return;
+            }
+
+            try
+            {
+                await LaunchAvoidingAsync(RecentGameCard.BuildLaunchUri(current.PlaceId), new Progress<(string Status, double Progress)>(_ => { }), current.JobId);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Não deu para trocar de servidor: {DescribeAndLog(ex)}", "PilotStrap FreeStyle", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        _tray = new TrayIcon(() => OpenSettings(null), Shutdown, RejoinFromTray, TryOtherServer, notificationClick: () =>
+        {
+            // O Windows não diz qual aviso foi clicado: só oferece trocar se o servidor de agora for longe.
+            if (ZeroMsMode.IsFar(monitor.Current?.ServerLocation, homeCountry))
+            {
+                TryOtherServer();
+            }
+        });
         var tray = _tray;
         void UpdateTray() => tray.Update(TrayPlanner.Plan(monitor.IsRobloxRunning, monitor.Current));
         monitor.SessionUpdated += _ => Dispatcher.InvokeAsync(UpdateTray);
         UpdateTray();
+
+        // Modo 0ms: depois do UpdateTray acima, porque a notificação precisa do ícone já na bandeja.
+        var zeroMs = new ZeroMsMode(homeCountry, Environment.ProcessorCount);
+        monitor.SessionUpdated += session =>
+        {
+            var watched = config.ZeroMsMode ? session : null;
+            var alerts = zeroMs.Check(watched, watched is null ? [] : ZeroMsMode.ReadCpu(), TimeSpan.FromMilliseconds(Environment.TickCount64));
+            foreach (var alert in alerts)
+            {
+                Dispatcher.InvokeAsync(() => tray.Notify(alert.Title, alert.Text));
+            }
+        };
+        _ = Task.Run(() => ServerNotice.WatchAsync(config, Dispatcher, _noticeCts.Token));
         AddSpotifyToTray(tray.Menu);
 
         if (LaunchArguments.HasFlag(e.Args, "--settings"))
@@ -210,6 +278,7 @@ public partial class App : Application
             IconPackUri = "pack://application:,,,/Assets/freestyle.ico",
             IsolatedFolder = env.RootDirectory,
             LaunchAsync = LaunchAsync,
+            DescribeError = DescribeAndLog,
             OpenSettings = OpenSettings,
             Monitor = monitor,
             AutoLaunch = robloxUri is not null || LaunchArguments.HasFlag(e.Args, "--play"),
@@ -251,6 +320,11 @@ public partial class App : Application
             IconPackUri = "pack://application:,,,/Assets/freestyle.ico",
             IsolatedFolder = studioEnv.RootDirectory,
             LaunchAsync = async (_, progress) => await StudioSupport.LaunchAsync(studioEnv, studioArg, progress),
+            DescribeError = error =>
+            {
+                ErrorReport.Write(env, error);
+                return LaunchErrors.Describe(error);
+            },
             OpenSettings = _ =>
             {
                 if (Environment.ProcessPath is { } self)
@@ -258,7 +332,7 @@ public partial class App : Application
                     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(self, "--settings") { UseShellExecute = false });
                 }
             },
-            Monitor = new PresenceMonitor(EditionKind.FreeStyle, config, new GameHistoryStore(env)), // não iniciado: o Studio não usa
+            Monitor = new PresenceMonitor(EditionKind.FreeStyle, config, new GameHistoryStore(env) { TracksWeek = true }), // não iniciado: o Studio não usa
             AutoLaunch = true,
             PrimaryTitle = "Abrir o Studio",
             PrimarySubtitle = "Confere a versão, aplica as flags do Studio e abre."
@@ -313,9 +387,11 @@ public partial class App : Application
         };
     }
 
+    private RobloxPredownloader? _predownloader;
+
     private void ExitIfIdle()
     {
-        if (_monitor is null || Windows.Cast<Window>().Any(w => w.IsVisible) || Volatile.Read(ref _launchesInFlight) > 0)
+        if (_monitor is null || _predownloader is { IsRunning: true } || Windows.Cast<Window>().Any(w => w.IsVisible) || Volatile.Read(ref _launchesInFlight) > 0)
         {
             return;
         }
@@ -340,8 +416,11 @@ public partial class App : Application
         Shutdown();
     }
 
+    private readonly CancellationTokenSource _noticeCts = new();
+
     protected override void OnExit(ExitEventArgs e)
     {
+        _noticeCts.Cancel();
         _tray?.Dispose();
         _dldsr?.End();
         _monitor?.Dispose();

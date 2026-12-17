@@ -14,6 +14,10 @@ public sealed class IntegrationApp
 
     /// <summary>Fecha quando o Roblox fecha (só se foi o PilotStrap que abriu).</summary>
     public bool CloseWithRoblox { get; set; } = true;
+
+    /// <summary>Abre só ao entrar neste jogo (0 = em qualquer um).</summary>
+    public long PlaceId { get; set; }
+    public string? GameName { get; set; }
 }
 
 /// <summary>Lista de integrações em Config\integrations.json (inspirado nas "Integrations" do Bloxstrap/Fishstrap).</summary>
@@ -145,8 +149,9 @@ public sealed class IntegrationRunner
     }
 
     /// <summary>Quais abrir: as válidas que não estão rodando agora (<paramref name="isRunning"/> recebe o caminho).</summary>
-    public static IReadOnlyList<IntegrationApp> PlanStart(IEnumerable<IntegrationApp> apps, Func<string, bool> isRunning) =>
-        apps.Where(a => IntegrationStore.Validate(a.Path) is null && !isRunning(a.Path)).ToList();
+    /// <param name="placeId">Jogo que vai abrir; null = só o app do Roblox.</param>
+    public static IReadOnlyList<IntegrationApp> PlanStart(IEnumerable<IntegrationApp> apps, Func<string, bool> isRunning, long? placeId = null) =>
+        apps.Where(a => (a.PlaceId == 0 || a.PlaceId == placeId) && IntegrationStore.Validate(a.Path) is null && !isRunning(a.Path)).ToList();
 
     /// <summary>True se o mesmo .exe já está aberto (pelo nome do processo e, quando dá para ler, pelo caminho).</summary>
     public static bool IsRunning(string path)
@@ -173,10 +178,10 @@ public sealed class IntegrationRunner
     }
 
     /// <summary>Chamado antes do launch. Nunca lança: programa que não abre só fica de fora.</summary>
-    public int StartAll()
+    public int StartAll(long? placeId)
     {
         int started = 0;
-        foreach (var app in PlanStart(IntegrationStore.Load(_env), IsRunning))
+        foreach (var app in PlanStart(IntegrationStore.Load(_env), IsRunning, placeId))
         {
             try
             {

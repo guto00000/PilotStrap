@@ -15,5 +15,17 @@ public sealed class RecentGame
     /// <summary>Tempo total jogado neste jogo, medido pelo PilotStrap enquanto estava aberto.</summary>
     public long PlaySeconds { get; set; }
 
+    private Dictionary<string, long> _daySeconds = new();
+
+    /// <summary>Segundos jogados em cada um dos últimos 7 dias ("2026-12-17").</summary>
+    public Dictionary<string, long> DaySeconds
+    {
+        get => _daySeconds;
+        set => _daySeconds = value ?? new();
+    }
+
+    /// <summary>Fixado pelo jogador: aparece primeiro e não sai da lista quando ela enche.</summary>
+    public bool IsFavorite { get; set; }
+
     public bool HasMetadata => !string.IsNullOrWhiteSpace(UniverseId);
 }

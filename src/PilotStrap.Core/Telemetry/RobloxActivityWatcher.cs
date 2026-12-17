@@ -126,7 +126,8 @@ public static partial class RobloxActivityWatcher
         }
 
         var logs = new DirectoryInfo(logsDir).GetFiles("*.log");
-        var latestLog = logs.Where(f => f.Name.Contains("_Player_", StringComparison.OrdinalIgnoreCase))
+        var latestLog = logs.Where(f => f.Name.Contains("_Player_", StringComparison.OrdinalIgnoreCase)
+                                        && !f.Name.Contains("CrashHandler", StringComparison.OrdinalIgnoreCase)) // nasce junto, sem partida
                             .OrderByDescending(f => f.LastWriteTimeUtc)
                             .FirstOrDefault()
                         ?? logs.OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault();
@@ -262,7 +263,7 @@ public static partial class RobloxActivityWatcher
             LocationCache[serverIp] = location;
             return location;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
         {
             return null; // sem cache: tenta de novo no próximo ciclo
         }

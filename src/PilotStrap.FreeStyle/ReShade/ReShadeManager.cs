@@ -364,7 +364,9 @@ public sealed partial class ReShadeManager : IDisposable
     /// <summary>Grava o ReShade.ini que o overlay usa (preset escolhido, efeitos e cache do PilotStrap).</summary>
     public void WriteOverlayIni()
     {
-        File.WriteAllText(OverlayIniPath, BuildReShadeIni(ResolvePresetPath(Settings.PresetFileName)), new UTF8Encoding(false));
+        // Preset apagado ou vindo de um backup de outro PC: usa o padrão em vez de impedir o jogo de abrir.
+        var preset = File.Exists(Path.Combine(PresetsDirectory, Path.GetFileName(Settings.PresetFileName))) ? Settings.PresetFileName : DefaultPresetFileName;
+        File.WriteAllText(OverlayIniPath, BuildReShadeIni(ResolvePresetPath(preset)), new UTF8Encoding(false));
     }
 
     public void RemoveFromVersion(string versionDirectory)

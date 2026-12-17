@@ -29,8 +29,18 @@ public sealed class RelayCommand : ICommand
 public sealed class RecentGameCard
 {
     /// <param name="rejoin">Opcional: mostra o botão "Reentrar no último servidor" quando o jogo tem JobId válido.</param>
-    public RecentGameCard(RecentGame game, Action<RecentGame> play, Action<RecentGame>? rejoin = null)
+    /// <param name="pickServer">Opcional: mostra o botão "Escolher servidor".</param>
+    /// <param name="toggleFavorite">Opcional: mostra a estrela de favorito.</param>
+    /// <param name="createShortcut">Opcional: mostra o botão "Criar atalho".</param>
+    public RecentGameCard(RecentGame game, Action<RecentGame> play, Action<RecentGame>? rejoin = null, Action<RecentGame>? pickServer = null, Action<RecentGame>? toggleFavorite = null,
+        Action<RecentGame>? createShortcut = null)
     {
+        ShortcutVisibility = createShortcut is null ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
+        ShortcutCommand = new RelayCommand(() => createShortcut?.Invoke(game));
+        FavoriteVisibility = toggleFavorite is null ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
+        FavoriteCommand = new RelayCommand(() => toggleFavorite?.Invoke(game));
+        PickServerVisibility = pickServer is null ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
+        PickServerCommand = new RelayCommand(() => pickServer?.Invoke(game));
         Game = game;
         Thumbnail = TryLoadImage(game.ThumbnailUrl) ?? TryLoadImage(game.IconUrl);
         PlayCommand = new RelayCommand(() => play(game));
@@ -57,10 +67,19 @@ public sealed class RecentGameCard
         var t = TimeSpan.FromSeconds(seconds);
         return t.TotalHours >= 1 ? $"{(int)t.TotalHours} h {t.Minutes:00} min" : $"{t.Minutes} min";
     }
+
+    public ICommand ShortcutCommand { get; }
+    public System.Windows.Visibility ShortcutVisibility { get; }
+    public ICommand FavoriteCommand { get; }
+    public System.Windows.Visibility FavoriteVisibility { get; }
+    public string FavoriteIcon => Game.IsFavorite ? "\uE735" : "\uE734";
+    public string FavoriteTip => Game.IsFavorite ? "Tirar dos favoritos" : "Favoritar: fica sempre no começo da lista";
     public ImageSource? Thumbnail { get; }
     public ICommand PlayCommand { get; }
     public ICommand OpenPageCommand { get; }
     public ICommand RejoinCommand { get; }
+    public ICommand PickServerCommand { get; }
+    public System.Windows.Visibility PickServerVisibility { get; }
     public bool CanRejoin { get; }
     public System.Windows.Visibility RejoinVisibility => CanRejoin ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
 

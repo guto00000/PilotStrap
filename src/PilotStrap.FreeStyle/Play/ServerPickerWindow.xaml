@@ -1,0 +1,85 @@
+<Window x:Class="PilotStrap.FreeStyle.Play.ServerPickerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Escolher servidor"
+        Width="640" Height="640" MinWidth="520" MinHeight="420"
+        WindowStartupLocation="CenterOwner"
+        WindowStyle="None"
+        ShowInTaskbar="False"
+        Background="{StaticResource ObsidianBgBrush}"
+        BorderBrush="{StaticResource BorderSubtleBrush}"
+        BorderThickness="1"
+        Foreground="{StaticResource TextPrimaryBrush}"
+        FontFamily="Segoe UI Variable Text, Segoe UI"
+        UseLayoutRounding="True">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="44" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="44" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock x:Name="TitleText" Text="Escolher servidor" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="20,0,60,0" TextTrimming="CharacterEllipsis" />
+        <Button Content="&#xE8BB;" IsCancel="True" HorizontalAlignment="Right" Style="{StaticResource PilotCaptionCloseButtonStyle}" ToolTip="Fechar" AutomationProperties.Name="Fechar" Click="OnClose" />
+
+        <Grid Grid.Row="1" Margin="20,4,20,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="GameBox" Style="{StaticResource PilotInputBoxStyle}" AutomationProperties.Name="Link ou número do jogo" ToolTip="Cole o link da página do jogo ou o número dele" />
+            <Button x:Name="SearchButton" Grid.Column="1" Content="Buscar" IsDefault="True" Click="OnSearch" Style="{StaticResource PilotPrimaryButtonStyle}" MinWidth="96" Margin="10,0,0,0" />
+        </Grid>
+
+        <Grid Grid.Row="2" Margin="20,0,20,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="230" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="HintText" VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+            <ComboBox x:Name="CountryCombo" Grid.Column="1" Style="{StaticResource PilotComboBoxStyle}" DisplayMemberPath="Label" SelectionChanged="OnCountryChanged" AutomationProperties.Name="País do servidor" />
+        </Grid>
+
+        <ListBox x:Name="ServerList" Grid.Row="3" Margin="20,0,12,0" Background="Transparent" BorderThickness="0" Focusable="False"
+                 Foreground="{StaticResource TextPrimaryBrush}" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="Focusable" Value="False" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                                <ContentPresenter />
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <Border Background="{StaticResource SlateElevatedBrush}" CornerRadius="6" Padding="14,9,9,9" Margin="0,0,8,6">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Server.Place}" Style="{StaticResource PilotSettingTitleText}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                <TextBlock Text="{Binding Details}" Style="{StaticResource PilotSettingDescText}" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="Entrar" Tag="{Binding Server}" Click="OnJoin" AutomationProperties.Name="{Binding JoinLabel}" Style="{StaticResource PilotSecondaryButtonStyle}" MinWidth="84" Margin="12,0,0,0" />
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <Button x:Name="MoreButton" Grid.Row="4" Content="Buscar mais servidores" Click="OnMore" Visibility="Collapsed" Style="{StaticResource PilotSecondaryButtonStyle}" HorizontalAlignment="Center" Margin="20,8,20,16" />
+    </Grid>
+</Window>

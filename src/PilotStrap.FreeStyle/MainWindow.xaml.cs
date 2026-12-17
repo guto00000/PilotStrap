@@ -120,6 +120,10 @@ public partial class MainWindow : Window
         SyncGbsCheck.IsChecked = _config.SyncGlobalBasicSettingsFps;
         CleanLogsCheck.IsChecked = _config.RobloxLogRetentionDays > 0;
         CleanTempCheck.IsChecked = _config.ClearRobloxTempBeforeLaunch;
+        PredownloadCheck.IsChecked = _config.PredownloadRoblox;
+        ZeroMsCheck.IsChecked = _config.ZeroMsMode;
+        ServerNoticeCheck.IsChecked = _config.ShowServerNotice;
+        ServerCityCheck.IsChecked = _config.EnableServerRegionTelemetry;
         RefreshModTexts();
         // O switch antigo gravava "False" para desligado; agora desligado = não gravar (o Roblox já é False).
         if (_config.UserCustomFlags.TryGetValue("FFlagDebugSkyGray", out var oldSky) && oldSky.Equals("False", StringComparison.OrdinalIgnoreCase))
@@ -131,6 +135,7 @@ public partial class MainWindow : Window
                                  && string.Equals(val, "True", StringComparison.OrdinalIgnoreCase);
         DiscordAppIdBox.Text = _config.DiscordApplicationId ?? string.Empty;
         PopulateFpsChoices();
+        AddUndoButtons();
         RefreshRtxUi();
 
         RefreshUiState();
@@ -347,6 +352,7 @@ public partial class MainWindow : Window
         SetBusyState(true);
         try
         {
+            await _prep.Predownloader.StopAsync();
             await RobloxBootstrapperRunner.EnsurePreparedAsync(_env, _policy, _config, CreateProgress());
             VersionStatusText.Text = $"Versão pronta e verificada: {_config.InstalledVersionHash}";
             RefreshUiState();
@@ -354,7 +360,9 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            StatusText.Text = SaveErrors.IsFileProblem(ex) ? SaveErrors.Describe(ex) : $"Falha ao preparar pacotes: {ex.Message}";
+            ErrorReport.Write(_env, ex);
+            await System.Windows.Threading.Dispatcher.Yield(); // deixa passar o progresso pendente, senão ele cobre o erro
+            StatusText.Text = LaunchErrors.Describe(ex);
             VersionStatusText.Text = "Instalação pendente — clique em Verificar Pacotes.";
             return false;
         }
@@ -366,9 +374,31 @@ public partial class MainWindow : Window
 
     // ===================== Sessão, Discord e "Continuar jogando" =====================
 
+    private void OnClearPlayTime(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show(this, "Apagar o tempo jogado de todos os jogos? Não dá para desfazer. Os favoritos e os jogos recentes continuam na lista.", "Tempo jogado",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
+        {
+            TrySave(_monitor.History.ClearPlayTime);
+            RefreshRecentGames();
+        }
+    }
+
     private void OnMonitorSessionUpdated(ServerSessionInfo? session) => Dispatcher.InvokeAsync(() => ShowSession(session));
 
-    private void OnMonitorHistoryChanged() => Dispatcher.InvokeAsync(RefreshRecentGames);
+    private void OnMonitorHistoryChanged() => Dispatcher.InvokeAsync(() =>
+    {
+        RefreshRecentGames();
+        if (!IntegrationsList.IsKeyboardFocusWithin)
+        {
+            RefreshIntegrations(); // jogo novo aparece em "em qual jogo abrir"; no meio de uma edição, fica para depois
+        }
+
+        if (!GameFlagCombo.IsKeyboardFocusWithin && !GameProfileCombo.IsKeyboardFocusWithin)
+        {
+            RefreshGameProfiles();
+        }
+    });
 
     private void ShowSession(ServerSessionInfo? session)
     {
@@ -444,9 +474,14 @@ public partial class MainWindow : Window
 
     private void RefreshRecentGames()
     {
-        var cards = _monitor.History.Items.Select(g => new RecentGameCard(g, PlayRecentGame, RejoinGame)).ToList();
+        var cards = _monitor.History.Items.Select(g => new RecentGameCard(g, PlayRecentGame, RejoinGame, game => PickServer(game.PlaceId), ToggleFavorite, CreateShortcut))
+            .OrderByDescending(card => card.Game.IsFavorite).ToList();
         RecentGamesList.ItemsSource = cards;
         RecentGamesEmptyText.Visibility = cards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        var played = GameHistoryStore.DescribePlayTime(_monitor.History.Played);
+        PlayTimeText.Text = played;
+        PlayTimeRow.Visibility = played.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
 
         _rejoinTarget = RejoinPlanner.PickLastServer(_monitor.History.Items);
         RejoinCard.Visibility = _rejoinTarget is null ? Visibility.Collapsed : Visibility.Visible;
@@ -454,6 +489,32 @@ public partial class MainWindow : Window
         {
             var name = string.IsNullOrWhiteSpace(_rejoinTarget.Name) ? $"Place {_rejoinTarget.PlaceId}" : _rejoinTarget.Name;
             RejoinDescText.Text = $"{name} • {_rejoinTarget.LastJoinedUtc.ToLocalTime():dd/MM HH:mm}";
+        }
+    }
+
+    private void ToggleFavorite(RecentGame game)
+    {
+        var favorite = !game.IsFavorite;
+        _monitor.History.SetFavorite(game.PlaceId, favorite);
+        if (!TrySave(_monitor.History.Save, announce: false))
+        {
+            _monitor.History.SetFavorite(game.PlaceId, !favorite);
+        }
+
+        RefreshRecentGames();
+    }
+
+    private async void CreateShortcut(RecentGame game)
+    {
+        try
+        {
+            var path = await GameShortcut.CreateAsync(_env, game, Environment.ProcessPath!, Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
+            PilotToast.Show(RootGrid, "Atalho criado na área de trabalho");
+            StatusText.Text = $"{Path.GetFileNameWithoutExtension(path)}: atalho criado. Se mudar o PilotStrap de pasta, crie de novo.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            StatusText.Text = $"Não deu para criar o atalho: {ex.Message}";
         }
     }
 
@@ -477,6 +538,19 @@ public partial class MainWindow : Window
 
         StatusText.Text = $"Voltando ao servidor de {game.Name}...";
         await LaunchAsync(uri);
+    }
+
+    private void OnPickServer(object sender, RoutedEventArgs e) => PickServer(null);
+
+    private async void PickServer(string? placeId)
+    {
+        var picker = new ServerPickerWindow(placeId) { Owner = this };
+        picker.ShowDialog();
+        if (picker.ChosenUri is { } uri)
+        {
+            StatusText.Text = "Abrindo o servidor escolhido...";
+            await LaunchAsync(uri);
+        }
     }
 
     private async void PlayRecentGame(RecentGame game)
@@ -547,8 +621,63 @@ public partial class MainWindow : Window
         _nav?.Remember(selected);
     }
 
+    // ===================== Desfazer por opção =====================
+
+    private readonly List<(Button Button, FrameworkElement Control, Func<bool> Changed)> _undo = [];
+
+    /// <summary>Seta ao lado de cada opção que está diferente do padrão; clicar volta só aquela.</summary>
+    private void AddUndoButtons()
+    {
+        var d = new LauncherConfig();
+        foreach (var (box, normal) in new[]
+                 {
+                     (DiscordRpcCheck, d.EnableDiscordRichPresence), (DiscordShowGameCheck, d.DiscordShowGame), (DiscordJoinButtonCheck, d.DiscordShowJoinButton),
+                     (SyncGbsCheck, d.SyncGlobalBasicSettingsFps), (CleanLogsCheck, d.RobloxLogRetentionDays > 0), (CleanTempCheck, d.ClearRobloxTempBeforeLaunch),
+                     (ZeroMsCheck, d.ZeroMsMode), (ServerNoticeCheck, d.ShowServerNotice), (ServerCityCheck, d.EnableServerRegionTelemetry), (PredownloadCheck, d.PredownloadRoblox)
+                 })
+        {
+            Add(box, () => box.IsChecked != normal, () => box.IsChecked = normal);
+        }
+
+        var fps = new FreeStyleFpsSettings();
+        Add(FpsComboBox, () => _fps.Mode != fps.Mode, () => FpsComboBox.SelectedItem = FpsComboBox.Items.OfType<FpsChoice>().First(c => c.Mode == fps.Mode));
+
+        void Add(FrameworkElement control, Func<bool> changed, Action reset)
+        {
+            var button = new Button
+            {
+                Content = new TextBlock { Text = "\uE7A7", FontFamily = (System.Windows.Media.FontFamily)FindResource("PilotIconFont"), FontSize = 14 },
+                Style = (Style)FindResource("PilotLinkButtonStyle"),
+                ToolTip = "Voltar esta opção ao padrão",
+                Padding = new Thickness(6, 4, 6, 4),
+                Margin = new Thickness(0, 0, 8, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            System.Windows.Automation.AutomationProperties.SetName(button, "Voltar esta opção ao padrão");
+            button.Click += (_, _) => reset();
+
+            var row = (Grid)control.Parent;
+            row.Children.Remove(control);
+            var pair = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(pair, Grid.GetColumn(control));
+            pair.Children.Add(button);
+            pair.Children.Add(control);
+            row.Children.Add(pair);
+            _undo.Add((button, control, changed));
+        }
+    }
+
+    private void RefreshUndoButtons()
+    {
+        foreach (var (button, control, changed) in _undo)
+        {
+            button.Visibility = control.IsEnabled && changed() ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
     private void RefreshUiState()
     {
+        RefreshUndoButtons();
         ActivePresetLabel.Text = $"{VisualShortLabel()} • {FpsShortLabel()}";
         if (File.Exists(_env.StagingClientAppSettingsPath))
         {
@@ -562,13 +691,30 @@ public partial class MainWindow : Window
     /// <summary>Salva e aplica. Com arquivo travado (antivírus, Roblox aberto) mostra o aviso e devolve false, sem fechar o app.</summary>
     private bool SaveAndApply(bool announce = true)
     {
-        var old = (_config.EnableDiscordRichPresence, _config.SyncGlobalBasicSettingsFps, _config.DiscordShowGame, _config.DiscordShowJoinButton, _config.RobloxLogRetentionDays, _config.ClearRobloxTempBeforeLaunch);
-        if (SaveAndApplyCore(announce))
+        var old = (_config.EnableDiscordRichPresence, _config.SyncGlobalBasicSettingsFps, _config.DiscordShowGame, _config.DiscordShowJoinButton, _config.RobloxLogRetentionDays, _config.ClearRobloxTempBeforeLaunch, _config.ZeroMsMode, _config.ShowServerNotice, _config.EnableServerRegionTelemetry, _config.PredownloadRoblox);
+        byte[]? oldFile = null;
+        var hadFile = File.Exists(_env.ConfigFilePath);
+        if (TrySave(() => oldFile = File.Exists(_env.ConfigFilePath) ? File.ReadAllBytes(_env.ConfigFilePath) : null, announce: false) && SaveAndApplyCore(announce))
         {
             return true;
         }
 
-        (_config.EnableDiscordRichPresence, _config.SyncGlobalBasicSettingsFps, _config.DiscordShowGame, _config.DiscordShowJoinButton, _config.RobloxLogRetentionDays, _config.ClearRobloxTempBeforeLaunch) = old;
+        (_config.EnableDiscordRichPresence, _config.SyncGlobalBasicSettingsFps, _config.DiscordShowGame, _config.DiscordShowJoinButton, _config.RobloxLogRetentionDays, _config.ClearRobloxTempBeforeLaunch, _config.ZeroMsMode, _config.ShowServerNotice, _config.EnableServerRegionTelemetry, _config.PredownloadRoblox) = old;
+        try
+        {
+            if (oldFile is not null)
+            {
+                File.WriteAllBytes(_env.ConfigFilePath, oldFile); // o launcher.json pode ter sido gravado antes da falha
+            }
+            else if (!hadFile)
+            {
+                File.Delete(_env.ConfigFilePath);
+            }
+        }
+        catch (Exception ex) when (SaveErrors.IsFileProblem(ex))
+        {
+        }
+
         _restoringSwitches = true;
         try
         {
@@ -579,10 +725,15 @@ public partial class MainWindow : Window
             DiscordJoinButtonCheck.IsEnabled = old.Item3;
             CleanLogsCheck.IsChecked = old.Item5 > 0;
             CleanTempCheck.IsChecked = old.Item6;
+            ZeroMsCheck.IsChecked = old.Item7;
+            ServerNoticeCheck.IsChecked = old.Item8;
+            ServerCityCheck.IsChecked = old.Item9;
+            PredownloadCheck.IsChecked = old.Item10;
         }
         finally
         {
             _restoringSwitches = false;
+            RefreshUndoButtons();
         }
 
         return false;
@@ -599,6 +750,10 @@ public partial class MainWindow : Window
         _config.SyncGlobalBasicSettingsFps = SyncGbsCheck.IsChecked == true;
         _config.RobloxLogRetentionDays = CleanLogsCheck.IsChecked == true ? 7 : 0;
         _config.ClearRobloxTempBeforeLaunch = CleanTempCheck.IsChecked == true;
+        _config.ZeroMsMode = ZeroMsCheck.IsChecked == true;
+        _config.ShowServerNotice = ServerNoticeCheck.IsChecked == true;
+        _config.EnableServerRegionTelemetry = ServerCityCheck.IsChecked == true;
+        _config.PredownloadRoblox = PredownloadCheck.IsChecked == true;
         ClientAppSettingsManager.SaveConfig(_env, _config);
         _policy.SanitizeAndPersist(_env, _config);
         RefreshUiState();
@@ -806,6 +961,7 @@ public partial class MainWindow : Window
             (_fps.Mode, _fps.FixedFps, _config.TargetFps) = (oldMode, oldFixed, oldTarget);
             TrySave(() => FpsPlanner.Save(_env, _fps), announce: false);
             PopulateFpsChoices(); // a lista volta para o limite salvo
+            RefreshUndoButtons();
             return;
         }
 
@@ -1003,6 +1159,69 @@ public partial class MainWindow : Window
         ProfileCombo.ItemsSource = names;
         ProfileCombo.SelectedItem = selected is not null && names.Contains(selected) ? selected : names.FirstOrDefault();
         ProfileCombo.IsEnabled = names.Count > 0;
+        RefreshGameProfiles();
+    }
+
+    private const string UsualFlags = "(minhas flags de sempre)";
+    private bool _refreshingGameProfiles;
+
+    private void RefreshGameProfiles()
+    {
+        _refreshingGameProfiles = true;
+        try
+        {
+            var selected = (GameFlagCombo.SelectedItem as GameChoice)?.PlaceId;
+            var games = KnownGames(_config.GameFlagProfiles.Select(p => new GameChoice(p.PlaceId, p.GameName)));
+            GameFlagCombo.ItemsSource = games;
+            GameFlagCombo.SelectedItem = games.FirstOrDefault(g => g.PlaceId == selected) ?? games.FirstOrDefault();
+            GameProfileCombo.ItemsSource = FlagProfiles.List(_env).Prepend(UsualFlags).ToList();
+            GameFlagCombo.IsEnabled = GameProfileCombo.IsEnabled = games.Count > 0;
+            ShowGameProfile();
+
+            GameProfileHintText.Text = _config.GameFlagProfiles.Count == 0
+                ? "Ao entrar no jogo, o perfil troca as suas flags só naquela vez. Vale por card, atalho ou link do site."
+                : "Com perfil: " + string.Join(", ", _config.GameFlagProfiles.Select(p => $"{p.GameName} ({p.Profile})"));
+        }
+        finally
+        {
+            _refreshingGameProfiles = false;
+        }
+    }
+
+    private void ShowGameProfile() =>
+        GameProfileCombo.SelectedItem = GameFlagCombo.SelectedItem is GameChoice game
+            ? _config.GameFlagProfiles.FirstOrDefault(p => p.PlaceId == game.PlaceId)?.Profile ?? UsualFlags
+            : null;
+
+    private void OnGameFlagGameChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_refreshingGameProfiles)
+        {
+            _refreshingGameProfiles = true;
+            ShowGameProfile();
+            _refreshingGameProfiles = false;
+        }
+    }
+
+    private void OnGameProfileChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_refreshingGameProfiles && GameFlagCombo.SelectedItem is GameChoice game && GameProfileCombo.SelectedItem is string profile)
+        {
+            var others = _config.GameFlagProfiles.Where(p => p.PlaceId != game.PlaceId);
+            SaveGameProfiles((profile == UsualFlags ? others : others.Append(new GameFlagProfile(game.PlaceId, game.Name, profile))).ToList());
+        }
+    }
+
+    private void SaveGameProfiles(List<GameFlagProfile> next)
+    {
+        var old = _config.GameFlagProfiles;
+        _config.GameFlagProfiles = next;
+        if (!TrySave(() => ClientAppSettingsManager.SaveConfig(_env, _config)))
+        {
+            _config.GameFlagProfiles = old;
+        }
+
+        RefreshGameProfiles();
     }
 
     private void SetProfileHint(string text, bool isError)
@@ -1110,6 +1329,11 @@ public partial class MainWindow : Window
         }
 
         RefreshProfiles();
+        if (_config.GameFlagProfiles.Any(p => p.Profile.Equals(name, StringComparison.OrdinalIgnoreCase)))
+        {
+            SaveGameProfiles(_config.GameFlagProfiles.Where(p => !p.Profile.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList());
+        }
+
         SetProfileHint($"Perfil \"{name}\" apagado.", isError: false);
     }
 
@@ -1306,6 +1530,36 @@ public partial class MainWindow : Window
         }
 
         ImportCustomFlags(text);
+    }
+
+    private void OnImportFromLauncher(object sender, RoutedEventArgs e)
+    {
+        var found = OtherLaunchers.Find(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+        if (found.Count == 0)
+        {
+            SetCustomFlagHint("Não achei flags do Bloxstrap, Corestrap, Fishstrap, Froststrap ou Voidstrap neste PC.", isError: false);
+            return;
+        }
+
+        var menu = new ContextMenu { PlacementTarget = (UIElement)sender, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var launcher in found)
+        {
+            var item = new MenuItem { Header = $"Trazer as flags do {launcher.Name}" };
+            item.Click += (_, _) =>
+            {
+                try
+                {
+                    ImportCustomFlags(File.ReadAllText(launcher.FlagsPath));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    SetCustomFlagHint($"Não deu para ler as flags do {launcher.Name}: {ex.Message}", isError: true);
+                }
+            };
+            menu.Items.Add(item);
+        }
+
+        menu.IsOpen = true;
     }
 
     /// <summary>Importa um JSON de flags (também usado pelo QA). Devolve o texto mostrado ao jogador.</summary>
@@ -1649,9 +1903,30 @@ public partial class MainWindow : Window
 
     private List<IntegrationApp> _integrations = new();
 
+    public sealed record GameChoice(long PlaceId, string Name);
+
+    /// <summary>Opções de "em qual jogo abrir" de cada programa (lido pelo XAML).</summary>
+    public IReadOnlyList<GameChoice> IntegrationGames { get; private set; } = [];
+
+    private void OnIntegrationGameChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ComboBox { DataContext: IntegrationApp app, SelectedItem: GameChoice choice } && choice.PlaceId != app.PlaceId)
+        {
+            (app.PlaceId, app.GameName) = (choice.PlaceId, choice.PlaceId == 0 ? null : choice.Name);
+            SaveIntegrations(choice.PlaceId == 0 ? $"{app.Name} abre em qualquer jogo." : $"{app.Name} abre só quando você entrar em {choice.Name} pelo PilotStrap.");
+        }
+    }
+
+    /// <summary>Jogos do histórico mais os já escolhidos (que podem ter saído dele).</summary>
+    private List<GameChoice> KnownGames(IEnumerable<GameChoice> chosen) =>
+        _monitor.History.Items.Where(g => long.TryParse(g.PlaceId, out _)).Select(g => new GameChoice(long.Parse(g.PlaceId), g.Name))
+            .Concat(chosen).DistinctBy(c => c.PlaceId).ToList();
+
     private void RefreshIntegrations()
     {
         _integrations = IntegrationStore.Load(_env);
+        IntegrationGames = new[] { new GameChoice(0, "Em qualquer jogo") }
+            .Concat(KnownGames(_integrations.Where(a => a.PlaceId > 0).Select(a => new GameChoice(a.PlaceId, a.GameName ?? $"Place {a.PlaceId}")))).ToList();
         IntegrationsList.ItemsSource = null;
         IntegrationsList.ItemsSource = _integrations;
         IntegrationsEmptyText.Visibility = _integrations.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -1822,6 +2097,118 @@ public partial class MainWindow : Window
 
     private void OnOpenIsolatedFolder(object sender, RoutedEventArgs e) => OpenFolder(_env.RootDirectory);
 
+    // ===================== Backup e diagnóstico =====================
+
+    private const string BackupFilter = "Backup do PilotStrap (*.zip)|*.zip";
+
+    private static bool IsBackupProblem(Exception ex) => ex is IOException or UnauthorizedAccessException or InvalidDataException;
+
+    private void OnExportBackup(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SaveFileDialog { Filter = BackupFilter, FileName = $"PilotStrap-backup-{DateTime.Now:yyyy-MM-dd}.zip" };
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        var history = MessageBox.Show(this, "Incluir também os seus jogos, favoritos e tempo jogado?\n\nEscolha Não se for mandar o backup para outra pessoa.",
+            "Exportar backup", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        if (history == MessageBoxResult.Cancel)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!File.Exists(_env.ConfigFilePath)) // cada opção já é gravada ao mudar; regravar apagaria o que outra janela salvou
+            {
+                ClientAppSettingsManager.SaveConfig(_env, _config);
+            }
+
+            SettingsBackup.Export(_env, dialog.FileName, includeHistory: history == MessageBoxResult.Yes);
+            StatusText.Text = $"Backup salvo e conferido: {Path.GetFileName(dialog.FileName)}";
+        }
+        catch (Exception ex) when (IsBackupProblem(ex))
+        {
+            StatusText.Text = $"Não deu para fazer o backup: {ex.Message}";
+        }
+    }
+
+    private void OnRestoreBackup(object sender, RoutedEventArgs e)
+    {
+        if (_isBusy || RobloxActivityWatcher.IsPlayerRunning())
+        {
+            StatusText.Text = "Feche o Roblox e espere terminar o que está em andamento antes de restaurar.";
+            return;
+        }
+
+        var dialog = new OpenFileDialog { Filter = BackupFilter };
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        try
+        {
+            var files = SettingsBackup.Read(dialog.FileName);
+            var programs = SettingsBackup.Programs(files);
+            var includePrograms = true;
+            if (programs.Count > 0)
+            {
+                var list = string.Join("\n", programs.Select(p => $"• {p.Path} {p.Arguments}".TrimEnd()));
+                var answer = MessageBox.Show(this, $"Este backup abre estes programas junto com o Roblox:\n\n{list}\n\nUsar esses programas? Escolha Não se você não conhece algum deles.",
+                    "Restaurar backup", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.No);
+                if (answer == MessageBoxResult.Cancel)
+                {
+                    return;
+                }
+
+                includePrograms = answer == MessageBoxResult.Yes;
+            }
+
+            var cleanup = SettingsBackup.TurnsOnCleanup(files, _config) ? "\n\nEle liga a limpeza automática: o cache ou os logs antigos do Roblox serão apagados ao jogar." : "";
+            if (MessageBox.Show(this, $"Trocar as configurações de agora pelas do backup?{cleanup}\n\nUma cópia das atuais fica guardada, e o PilotStrap reinicia.",
+                    "Restaurar backup", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+            {
+                return;
+            }
+
+            _monitor.History.PauseSaving(true);
+            SettingsBackup.Restore(_env, files, includePrograms);
+        }
+        catch (Exception ex) when (IsBackupProblem(ex))
+        {
+            _monitor.History.PauseSaving(false);
+            StatusText.Text = $"Não deu para restaurar: {ex.Message}";
+            return;
+        }
+
+        // As opções antigas ainda estão na memória deste processo: só reiniciando o backup vale por inteiro.
+        try
+        {
+            Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--settings") { UseShellExecute = false });
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            MessageBox.Show(this, "Backup restaurado. O PilotStrap vai fechar; abra de novo.", "Restaurar backup", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+
+        Application.Current.Shutdown();
+    }
+
+    private void OnCopyDiagnostics(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Clipboard.SetText(ErrorReport.Build(_env, _config, _reshade.Settings.Enabled, VisualShortLabel()));
+            PilotToast.Show(RootGrid, "Diagnóstico copiado");
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            StatusText.Text = "Outro programa está usando a área de transferência. Tente de novo.";
+        }
+    }
+
     private static void OpenFolder(string path)
     {
         Directory.CreateDirectory(path);
@@ -1857,9 +2244,11 @@ public partial class MainWindow : Window
         SetBusyState(true);
         try
         {
-            SaveAndApply(announce: false);
+            var progress = CreateProgress();
+            await _prep.Predownloader.StopAsync();
+            launchUri = await _prep.PickServerAsync(launchUri, progress);
             await RobloxBootstrapperRunner.LaunchAsync(
-                _env, _policy, _config, launchUri, CreateProgress(), preLaunchHook: _prep.PrepareAsync);
+                _env, _policy, _config, launchUri, progress, preLaunchHook: _prep.HookFor(launchUri));
             await _monitor.RefreshNowAsync();
             StatusText.Text = _reshade.Settings.Enabled && _reshade.IsDllReady
                 ? "Roblox iniciado em modo FreeStyle com ReShade (tecla Home abre o menu)."
@@ -1867,7 +2256,9 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"Falha ao iniciar: {ex.Message}";
+            ErrorReport.Write(_env, ex);
+            await System.Windows.Threading.Dispatcher.Yield(); // deixa passar o progresso pendente, senão ele cobre o erro
+            StatusText.Text = LaunchErrors.Describe(ex);
         }
         finally
         {

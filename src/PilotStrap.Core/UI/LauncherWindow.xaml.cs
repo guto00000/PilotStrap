@@ -34,6 +34,9 @@ public sealed class LauncherOptions
     /// <summary>Prepara e abre o Roblox (uri = deep link opcional). Deve usar os ganchos da edição.</summary>
     public required Func<string?, IProgress<(string Status, double Progress)>, Task> LaunchAsync { get; init; }
 
+    /// <summary>Opcional: texto do erro de launch para o jogador (a edição também pode registrar o erro aqui).</summary>
+    public Func<Exception, string>? DescribeError { get; init; }
+
     /// <summary>Abre a janela de configurações (opcionalmente numa página).</summary>
     public required Action<string?> OpenSettings { get; init; }
 
@@ -173,8 +176,15 @@ public partial class LauncherWindow : Window
         _busy = true;
         LaunchTile.IsEnabled = RejoinTile.IsEnabled = false;
         StatusPanel.Visibility = Visibility.Visible;
+        var steps = new LaunchSteps();
+        var clock = Stopwatch.StartNew();
+        StepsText.Text = string.Empty;
+        var ticker = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        ticker.Tick += (_, _) => StepsText.Text = steps.Describe(clock.Elapsed);
+        ticker.Start();
         var progress = new Progress<(string Status, double Progress)>(p =>
         {
+            steps.Report(p.Status, clock.Elapsed);
             StatusText.Text = p.Status;
             LaunchProgress.Value = p.Progress;
             PercentText.Text = $"{Math.Round(p.Progress * 100)}%";
@@ -202,12 +212,15 @@ public partial class LauncherWindow : Window
         }
         catch (Exception ex)
         {
+            await System.Windows.Threading.Dispatcher.Yield(); // deixa passar o progresso pendente, senão ele cobre o erro
             TaskbarProgress.Error(this);
-            StatusText.Text = $"Falha ao iniciar: {ex.Message}";
+            StatusText.Text = _options.DescribeError?.Invoke(ex) ?? $"Falha ao iniciar: {ex.Message}";
+            StepsText.Text = steps.Describe(clock.Elapsed, failed: true);
             LaunchTile.IsEnabled = RejoinTile.IsEnabled = true;
         }
         finally
         {
+            ticker.Stop();
             _busy = false;
         }
     }

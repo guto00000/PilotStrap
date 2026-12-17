@@ -238,11 +238,21 @@
                                         <TextBlock Text="Atualizar" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
+                                <Button DockPanel.Dock="Right" Click="OnPickServer" Style="{StaticResource PilotLinkButtonStyle}" FontSize="12" VerticalAlignment="Top" Margin="0,-4,8,0" ToolTip="Ver os servidores de qualquer jogo, por país, e entrar no que quiser">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE774;" FontFamily="{StaticResource PilotIconFont}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                        <TextBlock Text="Escolher servidor" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
                                 <TextBlock Text="Continuar jogando" Style="{StaticResource PilotSectionHeaderText}" FontSize="16" />
                             </DockPanel>
                             <TextBlock x:Name="RecentGamesEmptyText"
                                        Text="Nenhum jogo ainda. Os jogos aparecem aqui depois que você jogar (eles também são lidos dos logs do Roblox)."
                                        Style="{StaticResource PilotSettingDescText}" Margin="2,0,0,16" />
+                            <DockPanel x:Name="PlayTimeRow" Margin="2,0,0,12" Visibility="Collapsed">
+                                <Button DockPanel.Dock="Right" Click="OnClearPlayTime" Style="{StaticResource PilotLinkButtonStyle}" FontSize="12" VerticalAlignment="Top" Margin="12,-6,0,0" Content="Apagar tempo" ToolTip="Zera o tempo jogado de todos os jogos" />
+                                <TextBlock x:Name="PlayTimeText" Style="{StaticResource PilotSettingDescText}" />
+                            </DockPanel>
                             <ItemsControl x:Name="RecentGamesList" ItemTemplate="{StaticResource PilotRecentGameCardTemplate}" Margin="0,0,-12,12">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -309,9 +319,83 @@
                                 </StackPanel>
                             </Border>
 
-                            <TextBlock Text="Limpeza" Style="{StaticResource PilotSectionHeaderText}" />
+                            <TextBlock Text="Ping e servidor" Style="{StaticResource PilotSectionHeaderText}" />
                             <Border Style="{StaticResource PilotSettingsGroupStyle}" Margin="0,0,0,24">
                                 <StackPanel>
+                                <Border Style="{StaticResource PilotSettingRowStyle}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Style="{StaticResource PilotRowIconBoxStyle}">
+                                            <TextBlock Text="&#xEC4A;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                            <TextBlock Text="Modo 0ms" Style="{StaticResource PilotSettingTitleText}" />
+                                            <TextBlock Text="Ao abrir um jogo pelo PilotStrap, procura um servidor público no seu país e entra nele (usa a lista do Roblox e o site RoValra; só o número do jogo e dos servidores é enviado). Também avisa se você caiu longe ou se algum programa está pesando na CPU. O aviso de servidor longe vale para Brasil, EUA, Austrália, Japão, Singapura e Índia." Style="{StaticResource PilotSettingDescText}" />
+                                        </StackPanel>
+                                        <CheckBox x:Name="ZeroMsCheck" Grid.Column="2" Checked="OnConfigSwitchChanged" Unchecked="OnConfigSwitchChanged" />
+                                    </Grid>
+                                </Border>
+                                <Border Style="{StaticResource PilotSettingRowStyle}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Style="{StaticResource PilotRowIconBoxStyle}">
+                                            <TextBlock Text="&#xE774;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                            <TextBlock Text="Mostrar o servidor ao entrar" Style="{StaticResource PilotSettingTitleText}" />
+                                            <TextBlock Text="Um aviso no canto de baixo do Roblox mostra o jogo e a cidade do servidor e some em alguns segundos. Não atrapalha o clique." Style="{StaticResource PilotSettingDescText}" />
+                                        </StackPanel>
+                                        <CheckBox x:Name="ServerNoticeCheck" Grid.Column="2" Checked="OnConfigSwitchChanged" Unchecked="OnConfigSwitchChanged" />
+                                    </Grid>
+                                </Border>
+                                <Border Style="{StaticResource PilotSettingRowLastStyle}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Style="{StaticResource PilotRowIconBoxStyle}">
+                                            <TextBlock Text="&#xE707;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                            <TextBlock Text="Mostrar a cidade do servidor" Style="{StaticResource PilotSettingTitleText}" />
+                                            <TextBlock Text="Envia só o IP do servidor do jogo ao ipinfo.io para descobrir a cidade. Desligado: nada é enviado, e o aviso de servidor longe do Modo 0ms para de funcionar." Style="{StaticResource PilotSettingDescText}" />
+                                        </StackPanel>
+                                        <CheckBox x:Name="ServerCityCheck" Grid.Column="2" Checked="OnConfigSwitchChanged" Unchecked="OnConfigSwitchChanged" />
+                                    </Grid>
+                                </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Text="Arquivos do Roblox" Style="{StaticResource PilotSectionHeaderText}" />
+                            <Border Style="{StaticResource PilotSettingsGroupStyle}" Margin="0,0,0,24">
+                                <StackPanel>
+                                <Border Style="{StaticResource PilotSettingRowStyle}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Style="{StaticResource PilotRowIconBoxStyle}">
+                                            <TextBlock Text="&#xE896;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                            <TextBlock Text="Baixar o Roblox novo antes de jogar" Style="{StaticResource PilotSettingTitleText}" />
+                                            <TextBlock Text="Quando sai uma versão nova, baixa em segundo plano com o PilotStrap aberto ou logo depois que você fecha o jogo. Para se um jogo abrir; não usa internet limitada nem disco com menos de 3 GB livres." Style="{StaticResource PilotSettingDescText}" />
+                                        </StackPanel>
+                                        <CheckBox x:Name="PredownloadCheck" Grid.Column="2" Checked="OnConfigSwitchChanged" Unchecked="OnConfigSwitchChanged" />
+                                    </Grid>
+                                </Border>
                                 <Border Style="{StaticResource PilotSettingRowStyle}">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -490,6 +574,7 @@
                                                     <TextBlock Text="Importar JSON" VerticalAlignment="Center" />
                                                 </StackPanel>
                                             </Button>
+                                            <Button Click="OnImportFromLauncher" Content="De outro launcher" Style="{StaticResource PilotSecondaryButtonStyle}" Margin="8,0,0,0" ToolTip="Traz as flags do Bloxstrap, Corestrap, Fishstrap, Froststrap ou Voidstrap deste PC. Só entram as que o Roblox aceita." />
                                             <Button Click="OnExportCustomFlags" Style="{StaticResource PilotSecondaryButtonStyle}" Margin="8,0,0,0" ToolTip="Copia as suas flags como JSON">
                                                 <StackPanel Orientation="Horizontal">
                                                     <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
@@ -651,6 +736,26 @@
                                                     <TextBlock x:Name="ProfileNamePlaceholder" Text="Nome do perfil" IsHitTestVisible="False" Margin="23,0,0,0" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource TextSubtleBrush}" />
                                                 </Grid>
                                                 <Button Click="OnSaveProfile" Style="{StaticResource PilotSecondaryButtonStyle}" Margin="8,0,0,0" Content="Salvar" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource PilotSettingRowLastStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource PilotRowIconBoxStyle}">
+                                                <TextBlock Text="&#xE7FC;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                                <TextBlock Text="Perfil por jogo" Style="{StaticResource PilotSettingTitleText}" />
+                                                <TextBlock x:Name="GameProfileHintText" Text="" Style="{StaticResource PilotSettingDescText}" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <ComboBox x:Name="GameFlagCombo" Width="190" DisplayMemberPath="Name" SelectionChanged="OnGameFlagGameChanged" AutomationProperties.Name="Jogo" />
+                                                <ComboBox x:Name="GameProfileCombo" Width="190" Margin="8,0,0,0" SelectionChanged="OnGameProfileChanged" AutomationProperties.Name="Perfil usado neste jogo" />
                                             </StackPanel>
                                         </Grid>
                                     </Border>
@@ -1420,6 +1525,7 @@
                                                             <ColumnDefinition Width="170" />
                                                             <ColumnDefinition Width="Auto" />
                                                             <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="Auto" />
                                                         </Grid.ColumnDefinitions>
                                                         <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
                                                             <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" />
@@ -1441,9 +1547,12 @@
                                                                 </TextBlock.Style>
                                                             </TextBlock>
                                                         </Grid>
-                                                        <CheckBox Grid.Column="2" IsChecked="{Binding CloseWithRoblox}" Content="Fechar junto" Click="OnIntegrationCloseToggled" Foreground="{StaticResource TextPrimaryBrush}"
+                                                        <ComboBox Grid.Column="2" Width="170" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="12" DisplayMemberPath="Name" SelectedValuePath="PlaceId"
+                                                                  ItemsSource="{Binding IntegrationGames, RelativeSource={RelativeSource AncestorType=Window}}" SelectedValue="{Binding PlaceId, Mode=OneWay}" SelectionChanged="OnIntegrationGameChanged"
+                                                                  AutomationProperties.Name="Em qual jogo abrir" ToolTip="Só vale ao entrar pelo card, atalho ou link do site. Trocar de jogo dentro do Roblox não abre." />
+                                                        <CheckBox Grid.Column="3" IsChecked="{Binding CloseWithRoblox}" Content="Fechar junto" Click="OnIntegrationCloseToggled" Foreground="{StaticResource TextPrimaryBrush}"
                                                                   FontSize="12" VerticalAlignment="Center" Margin="12,0,4,0" ToolTip="Fecha este programa quando o Roblox fechar (só se foi o PilotStrap que abriu)" />
-                                                        <Button AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}" Grid.Column="3" Click="OnRemoveIntegration" Tag="{Binding}" Style="{StaticResource PilotLinkButtonStyle}" ToolTip="Remover" Padding="6,2" VerticalAlignment="Center">
+                                                        <Button AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}" Grid.Column="4" Click="OnRemoveIntegration" Tag="{Binding}" Style="{StaticResource PilotLinkButtonStyle}" ToolTip="Remover" Padding="6,2" VerticalAlignment="Center">
                                                             <TextBlock Text="&#xE711;" FontFamily="{StaticResource PilotIconFont}" FontSize="12" />
                                                         </Button>
                                                     </Grid>
@@ -1501,6 +1610,43 @@
                                                 <TextBlock Text="%localappdata%\PilotStrapFreeStyle" Style="{StaticResource PilotSettingDescText}" FontFamily="Cascadia Mono, Consolas" />
                                             </StackPanel>
                                             <Button Grid.Column="2" Content="Abrir Pasta Isolada" Click="OnOpenIsolatedFolder" Style="{StaticResource PilotSecondaryButtonStyle}" MinWidth="130" />
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource PilotSettingRowStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource PilotRowIconBoxStyle}">
+                                                <TextBlock Text="&#xE74E;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                                <TextBlock Text="Backup das configurações" Style="{StaticResource PilotSettingTitleText}" />
+                                                <TextBlock Text="Guarda opções, flags, perfis e programas num arquivo. Fonte, cursor e presets próprios do ReShade ficam de fora." Style="{StaticResource PilotSettingDescText}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Content="Exportar" Click="OnExportBackup" Style="{StaticResource PilotSecondaryButtonStyle}" MinWidth="100" />
+                                                <Button Content="Restaurar" Click="OnRestoreBackup" Style="{StaticResource PilotSecondaryButtonStyle}" MinWidth="100" Margin="8,0,0,0" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource PilotSettingRowStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource PilotRowIconBoxStyle}">
+                                                <TextBlock Text="&#xE9D9;" Style="{StaticResource PilotIconText}" FontSize="16" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                                                <TextBlock Text="Diagnóstico para pedir ajuda" Style="{StaticResource PilotSettingTitleText}" />
+                                                <TextBlock Text="Copia versões, opções ligadas e os últimos erros, sem o seu nome de usuário do Windows. Nada é enviado." Style="{StaticResource PilotSettingDescText}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <Button Grid.Column="2" Content="Copiar" Click="OnCopyDiagnostics" Style="{StaticResource PilotSecondaryButtonStyle}" MinWidth="130" />
                                         </Grid>
                                     </Border>
                                     <Border Style="{StaticResource PilotSettingRowLastStyle}">

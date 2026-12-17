@@ -196,6 +196,28 @@ public sealed class RobloxDeploymentClient : IDisposable
         return exePath;
     }
 
+    /// <summary>Só baixa e confere os pacotes (um por vez); não extrai nem mexe na versão instalada.</summary>
+    public async Task PredownloadAsync(IsolatedEnvironment env, string versionHash, CancellationToken ct = default)
+    {
+        if (!IsVersionComplete(env, versionHash, _binary))
+        {
+            Directory.CreateDirectory(env.DownloadsDirectory);
+            DeletePackagesOfOtherVersions(env, versionHash);
+            var entries = PackageManifest.Parse(await GetStringWithFallbackAsync($"{versionHash}-rbxPkgManifest.txt", ct))
+                .Where(e => PackageDirectoryMap.ResolveRelativeDirectory(e.FileName, _binary.PackageMap) is not null);
+            var meter = new DownloadMeter(0);
+            foreach (var entry in entries)
+            {
+                await EnsurePackageAsync(versionHash, entry, Path.Combine(env.DownloadsDirectory, $"{versionHash}-{entry.FileName}"), meter, () => { }, ct);
+            }
+        }
+
+        if (IsVersionComplete(env, versionHash, _binary))
+        {
+            DeleteDownloadedPackages(env, versionHash); // já instalada (talvez por outra janela, agora mesmo)
+        }
+    }
+
     /// <summary>Garante o pacote no cache, íntegro (MD5). Tenta até <see cref="MaxPackageAttempts"/> vezes, trocando de espelho.</summary>
     private async Task EnsurePackageAsync(
         string versionHash, PackageEntry entry, string cacheZip, DownloadMeter meter, Action onBytes, CancellationToken ct)
@@ -220,28 +242,27 @@ public sealed class RobloxDeploymentClient : IDisposable
             if (attempt > 0)
             {
                 await Task.Delay(_retryDelay * Math.Pow(2, attempt - 1), ct);
+                if (File.Exists(cacheZip) && await Md5MatchesAsync(cacheZip, entry.Md5Hash, ct))
+                {
+                    meter.Add(entry.PackedSize); // outra janela do PilotStrap terminou este pacote
+                    return;
+                }
             }
 
             var mirror = order[attempt % order.Count];
             long attemptBytes = 0;
             try
             {
-                await DownloadAsync($"{mirror}{versionHash}-{entry.FileName}", cacheZip, n =>
+                await DownloadAsync($"{mirror}{versionHash}-{entry.FileName}", cacheZip, entry.Md5Hash, n =>
                 {
                     attemptBytes += n;
                     meter.Add(n);
                     onBytes();
                 }, ct);
-                if (await Md5MatchesAsync(cacheZip, entry.Md5Hash, ct))
-                {
-                    meter.Add(entry.PackedSize - attemptBytes); // acerta pelo tamanho do manifesto
-                    return;
-                }
-
-                last = new InvalidDataException($"Falha de integridade MD5 no pacote {entry.FileName}.");
-                File.Delete(cacheZip);
+                meter.Add(entry.PackedSize - attemptBytes); // acerta pelo tamanho do manifesto
+                return;
             }
-            catch (Exception ex) when (!ct.IsCancellationRequested && IsTransient(ex))
+            catch (Exception ex) when (!ct.IsCancellationRequested && (IsTransient(ex) || ex is InvalidDataException))
             {
                 last = ex;
             }
@@ -308,9 +329,9 @@ public sealed class RobloxDeploymentClient : IDisposable
         throw new IOException($"Não foi possível baixar {relativePath} de nenhum espelho do Roblox.", last);
     }
 
-    private async Task DownloadAsync(string url, string destinationZip, Action<long> onBytes, CancellationToken ct)
+    private async Task DownloadAsync(string url, string destinationZip, string expectedMd5, Action<long> onBytes, CancellationToken ct)
     {
-        var partPath = destinationZip + ".part";
+        var partPath = $"{destinationZip}.{Guid.NewGuid():N}.part"; // duas janelas podem baixar o mesmo pacote ao mesmo tempo
         try
         {
             using (var response = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct))
@@ -343,9 +364,21 @@ public sealed class RobloxDeploymentClient : IDisposable
                 }
             }
 
-            // Só vira ".zip" depois do download completo: uma queda de rede nunca deixa
-            // um pacote truncado no cache com o nome final.
-            File.Move(partPath, destinationZip, overwrite: true);
+            if (!await Md5MatchesAsync(partPath, expectedMd5, ct))
+            {
+                throw new InvalidDataException($"Falha de integridade MD5 no pacote {Path.GetFileName(destinationZip)}.");
+            }
+
+            // Só vira ".zip" depois de completo e conferido: queda de rede ou outra janela do PilotStrap nunca deixa
+            // um pacote ruim no cache com o nome final.
+            try
+            {
+                File.Move(partPath, destinationZip, overwrite: true);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                throw new IOException($"Pacote em uso: {Path.GetFileName(destinationZip)}", ex);
+            }
         }
         finally
         {
@@ -366,17 +399,7 @@ public sealed class RobloxDeploymentClient : IDisposable
     /// </summary>
     public static void CleanupStaleVersions(IsolatedEnvironment env, string currentVersionHash)
     {
-        if (Directory.Exists(env.DownloadsDirectory))
-        {
-            foreach (var file in Directory.GetFiles(env.DownloadsDirectory))
-            {
-                var name = Path.GetFileName(file);
-                if (!name.StartsWith(currentVersionHash + "-", StringComparison.OrdinalIgnoreCase))
-                {
-                    TryDelete(() => File.Delete(file));
-                }
-            }
-        }
+        DeletePackagesOfOtherVersions(env, currentVersionHash);
 
         if (Directory.Exists(env.VersionsDirectory))
         {
@@ -386,6 +409,22 @@ public sealed class RobloxDeploymentClient : IDisposable
                 {
                     TryDelete(() => Directory.Delete(dir, recursive: true));
                 }
+            }
+        }
+    }
+
+    private static void DeletePackagesOfOtherVersions(IsolatedEnvironment env, string versionHash)
+    {
+        if (!Directory.Exists(env.DownloadsDirectory))
+        {
+            return;
+        }
+
+        foreach (var file in Directory.GetFiles(env.DownloadsDirectory))
+        {
+            if (!Path.GetFileName(file).StartsWith(versionHash + "-", StringComparison.OrdinalIgnoreCase))
+            {
+                TryDelete(() => File.Delete(file));
             }
         }
     }

@@ -62,7 +62,9 @@ public sealed class TrayIcon : IDisposable
     private const int WmLButtonDblClk = 0x0203;
     private const int WmRButtonUp = 0x0205;
     private const int NimAdd = 0, NimModify = 1, NimDelete = 2;
-    private const int NifMessage = 0x1, NifIcon = 0x2, NifTip = 0x4;
+    private const int NifMessage = 0x1, NifIcon = 0x2, NifTip = 0x4, NifInfo = 0x10;
+    private const int NiifInfo = 0x1;
+    private const int NinBalloonUserClick = 0x0405;
 
     private readonly HwndSource _sink;
     private readonly IntPtr _icon;
@@ -72,11 +74,14 @@ public sealed class TrayIcon : IDisposable
     private readonly Action _exit;
     private readonly MenuItem _header;
     private readonly MenuItem _copyLink;
+    private readonly MenuItem _otherServer;
+    private readonly Action? _notificationClick;
     private TrayPlan _plan = TrayPlanner.Plan(false, null);
     private bool _added;
 
-    public TrayIcon(Action openSettings, Action exit, Action? rejoinLastServer = null)
+    public TrayIcon(Action openSettings, Action exit, Action? rejoinLastServer = null, Action? tryOtherServer = null, Action? notificationClick = null)
     {
+        _notificationClick = notificationClick;
         _openSettings = openSettings;
         _exit = exit;
         _taskbarCreated = RegisterWindowMessage("TaskbarCreated");
@@ -114,6 +119,8 @@ public sealed class TrayIcon : IDisposable
         var rejoin = new MenuItem { Header = "Reentrar no último servidor", ToolTip = "Volta para o servidor da última partida (útil depois de cair)" };
         rejoin.Click += (_, _) => rejoinLastServer?.Invoke();
         rejoin.Visibility = rejoinLastServer is null ? Visibility.Collapsed : Visibility.Visible;
+        _otherServer = new MenuItem { Header = "Tentar outro servidor", ToolTip = "Sai desta partida e deixa o Roblox escolher outro servidor do mesmo jogo" };
+        _otherServer.Click += (_, _) => tryOtherServer?.Invoke();
         var settings = new MenuItem { Header = "Abrir o PilotStrap", FontWeight = FontWeights.SemiBold };
         settings.Click += (_, _) => _openSettings();
         var logs = new MenuItem { Header = "Abrir pasta de logs do Roblox" };
@@ -130,6 +137,7 @@ public sealed class TrayIcon : IDisposable
         Menu.Items.Add(new Separator());
         Menu.Items.Add(_copyLink);
         Menu.Items.Add(rejoin);
+        Menu.Items.Add(_otherServer);
         Menu.Items.Add(settings);
         Menu.Items.Add(logs);
         Menu.Items.Add(latestLog);
@@ -162,6 +170,22 @@ public sealed class TrayIcon : IDisposable
         }
     }
 
+    /// <summary>Notificação do Windows presa ao ícone (só aparece com ele na bandeja).</summary>
+    public void Notify(string title, string text)
+    {
+        if (!_added)
+        {
+            return;
+        }
+
+        var data = NewData();
+        data.uFlags |= NifInfo;
+        data.szInfoTitle = title; // o Windows corta em 63 e 255 caracteres
+        data.szInfo = text;
+        data.dwInfoFlags = NiifInfo;
+        Shell_NotifyIcon(NimModify, ref data);
+    }
+
     /// <summary>Abre o menu onde o mouse está (também usado pelo QA).</summary>
     public void ShowMenu()
     {
@@ -177,6 +201,7 @@ public sealed class TrayIcon : IDisposable
     {
         _header.Header = _plan.Header;
         _copyLink.IsEnabled = _plan.ShareLink is not null;
+        _otherServer.IsEnabled = _plan.ShareLink is not null;
     }
 
     private NOTIFYICONDATAW NewData() => new()
@@ -203,6 +228,10 @@ public sealed class TrayIcon : IDisposable
                 case WmLButtonUp:
                 case WmLButtonDblClk:
                     _openSettings();
+                    handled = true;
+                    break;
+                case NinBalloonUserClick:
+                    _notificationClick?.Invoke();
                     handled = true;
                     break;
             }

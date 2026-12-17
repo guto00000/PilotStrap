@@ -7,6 +7,7 @@ using PilotStrap.Core.Models;
 using PilotStrap.Core.Telemetry;
 using PilotStrap.FreeStyle.Policy;
 using PilotStrap.FreeStyle.ReShade;
+using PilotStrap.FreeStyle.Play;
 using PilotStrap.Leagues.Security;
 using UC = PilotStrap.FreeStyle.Updates.FreeStyleUpdateChecker;
 
@@ -637,6 +638,254 @@ try
     var reloaded = new GameHistoryStore(historyPath);
     Assert(reloaded.Items.Count == GameHistoryStore.MaxEntries && reloaded.Items[0].Name == "Jogo Real", "Histórico deve persistir em disco.");
 
+    // 20b. Jogo com tempo jogado não some do disco quando sai da lista; favorito não sai da lista
+    var timePath = Path.Combine(tempBase, "history", "play-time.json");
+    var timed = new GameHistoryStore(timePath);
+    timed.Upsert(new RecentGame { PlaceId = "1", Name = "Antigo", LastJoinedUtc = t0 });
+    timed.Upsert(new RecentGame { PlaceId = "2", Name = "Favorito", LastJoinedUtc = t0 });
+    timed.Upsert(new RecentGame { PlaceId = "3", Name = "Sem tempo", LastJoinedUtc = t0 });
+    Assert(timed.AddPlayTime("1", TimeSpan.FromMinutes(90)), "Tempo entra no jogo da lista.");
+    timed.SetFavorite("2", true);
+    for (int i = 0; i < GameHistoryStore.MaxEntries; i++)
+    {
+        timed.Upsert(new RecentGame { PlaceId = (500 + i).ToString(), Name = $"Novo {i}", LastJoinedUtc = t0.AddHours(i + 1) });
+    }
+
+    timed.Save();
+    timed = new GameHistoryStore(timePath);
+    Assert(timed.Items.Count == GameHistoryStore.MaxEntries + 1 && timed.Items.Any(g => g.PlaceId == "2" && g.IsFavorite), "Favorito fica além dos 12 recentes.");
+    Assert(timed.Items.All(g => g.PlaceId is not ("1" or "3")), "Jogos antigos saem da lista.");
+    Assert(timed.Played is [{ PlaceId: "1", PlaySeconds: 5400 }], "O tempo do jogo que saiu da lista continua salvo.");
+    Assert(!File.ReadAllText(timePath).Contains("Sem tempo"), "Jogo antigo sem tempo é apagado.");
+    var playDay = new DateOnly(2026, 12, 17);
+    Assert(GameHistoryStore.DescribePlayTime(timed.Played, playDay.AddYears(-1)) == "Tempo jogado: 1 h 30 min · Mais jogados: Antigo (1 h 30 min)", GameHistoryStore.DescribePlayTime(timed.Played, playDay.AddYears(-1)));
+    Assert(GameHistoryStore.DescribePlayTime([]) == "", "Sem tempo, sem texto.");
+    timed.Upsert(new RecentGame { PlaceId = "1", Name = "Antigo", LastJoinedUtc = t0.AddDays(2) });
+    Assert(timed.Items[0] is { PlaceId: "1", PlaySeconds: 5400 }, "Ao voltar ao jogo, o tempo antigo continua somando.");
+
+    var weekPath = Path.Combine(tempBase, "history", "week.json");
+    var weekly = new GameHistoryStore(weekPath) { TracksWeek = true };
+    weekly.Upsert(new RecentGame { PlaceId = "1", Name = "Semana", LastJoinedUtc = t0 });
+    weekly.AddPlayTime("1", TimeSpan.FromHours(5), playDay.AddDays(-7));
+    weekly.AddPlayTime("1", TimeSpan.FromHours(2), playDay.AddDays(-6));
+    weekly.AddPlayTime("1", TimeSpan.FromHours(1), playDay);
+    weekly.Save();
+    weekly = new GameHistoryStore(weekPath);
+    Assert(GameHistoryStore.DescribePlayTime(weekly.Played, playDay).StartsWith("Tempo jogado: 8 h 00 min (3 h 00 min nos últimos 7 dias)"), GameHistoryStore.DescribePlayTime(weekly.Played, playDay));
+    Assert(weekly.Played[0].DaySeconds.Count == 2, "Dia fora da semana não fica guardado.");
+    using (new FileStream(weekPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+    {
+        bool clearFailed = false;
+        try { weekly.ClearPlayTime(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { clearFailed = true; }
+        Assert(clearFailed && weekly.Played is [{ PlaySeconds: 8 * 3600, DaySeconds.Count: 2 }], "Arquivo preso: o tempo não some da tela.");
+    }
+
+    // Duas janelas abertas: apagar em uma não volta quando a outra grava
+    var otherWindow = new GameHistoryStore(weekPath);
+    weekly.ClearPlayTime();
+    otherWindow.AddPlayTime("1", TimeSpan.FromSeconds(10));
+    otherWindow.Save();
+    Assert(new GameHistoryStore(weekPath).Played is [{ PlaySeconds: 10, DaySeconds.Count: 0 }], "A outra janela parte do que está no disco (e sem TracksWeek não guarda dias).");
+    Assert(Directory.GetFiles(Path.GetDirectoryName(weekPath)!, "*.part").Length == 0, "Sem sobra de gravação.");
+    weekly.ClearPlayTime();
+    Assert(weekly.Played.Count == 0 && new GameHistoryStore(weekPath).Items is [{ PlaceId: "1", PlaySeconds: 0 }], "Apagar o tempo mantém o jogo na lista.");
+    File.WriteAllText(weekPath, "[{\"PlaceId\":\"1\",\"Name\":\"a\",\"DaySeconds\":null}]");
+    Assert(GameHistoryStore.DescribePlayTime(new GameHistoryStore(weekPath).Played) == "", "DaySeconds nulo não quebra.");
+
+    // 20b2. Perfil de flags por jogo: só no arquivo da versão; problema no perfil = flags de sempre
+    {
+        var gpEnv = new IsolatedEnvironment("PilotStrapGameProfile", tempBase);
+        var gpConfig = new LauncherConfig { InstalledVersionHash = "version-gp" };
+        gpConfig.UserCustomFlags["FFlagDebugSkyGray"] = "True";
+        gpConfig.GameFlagProfiles =
+        [
+            new(10, "Jogo", "Treino"), new(11, "Sem arquivo", "Sumiu"), new(12, "Quebrado", "Quebrado"), new(13, "Fora", "../fora")
+        ];
+        PilotStrap.FreeStyle.Graphics.FlagProfiles.Save(gpEnv, "Treino", new Dictionary<string, string> { ["FIntDebugForceMSAASamples"] = "4", ["FFlagNaoExiste"] = "True" });
+        File.WriteAllText(Path.Combine(PilotStrap.FreeStyle.Graphics.FlagProfiles.Folder(gpEnv), "Quebrado.json"), "isto não é json");
+        var gpDir = gpEnv.GetVersionDirectory("version-gp");
+        Directory.CreateDirectory(gpDir);
+        new PilotStrap.FreeStyle.Policy.FreeStyleEditionPolicy().SanitizeAndPersist(gpEnv, gpConfig);
+        var usual = File.ReadAllText(gpEnv.GetVersionClientAppSettingsPath("version-gp"));
+        foreach (var place in new long?[] { null, 99, 11, 12, 13 })
+        {
+            Assert(PilotStrap.FreeStyle.Graphics.FreeStyleLaunchPrep.ApplyGameProfile(gpEnv, gpConfig, place, gpDir) is null
+                   && File.ReadAllText(gpEnv.GetVersionClientAppSettingsPath("version-gp")) == usual, $"Jogo {place}: ficam as flags de sempre.");
+        }
+
+        Assert(PilotStrap.FreeStyle.Graphics.FreeStyleLaunchPrep.ApplyGameProfile(gpEnv, gpConfig, 10, gpDir) == "Treino", "Jogo com perfil usa o perfil.");
+        var gpFlags = ClientAppSettingsManager.ReadRawFlags(gpEnv.GetVersionClientAppSettingsPath("version-gp"), out _);
+        Assert(gpFlags["FIntDebugForceMSAASamples"] == "4" && !gpFlags.ContainsKey("FFlagDebugSkyGray") && !gpFlags.ContainsKey("FFlagNaoExiste") && gpFlags.ContainsKey("DFIntTaskSchedulerTargetFps"),
+            "O perfil troca as suas flags, passa pela lista do Roblox e mantém o limite de FPS.");
+        Assert(File.ReadAllText(gpEnv.StagingClientAppSettingsPath) == usual, "A tela continua mostrando as flags de sempre.");
+        new PilotStrap.FreeStyle.Policy.FreeStyleEditionPolicy().SanitizeAndPersist(gpEnv, gpConfig);
+        Assert(File.ReadAllText(gpEnv.GetVersionClientAppSettingsPath("version-gp")) == usual, "O próximo launch volta às flags de sempre.");
+        ClientAppSettingsManager.SaveConfig(gpEnv, gpConfig);
+        Assert(ClientAppSettingsManager.LoadConfig(gpEnv).GameFlagProfiles.SequenceEqual(gpConfig.GameFlagProfiles), "A escolha por jogo fica salva.");
+    }
+
+    // 20c. Atalho de jogo: nome seguro, argumentos certos, não troca arquivo de outro jogo
+    Assert(GameShortcut.FileName("[UPD] Jogo: 1/2?", 7) == "[UPD] Jogo 12 - Roblox", GameShortcut.FileName("[UPD] Jogo: 1/2?", 7));
+    Assert(GameShortcut.FileName(" .. ", 7) == "Jogo 7 - Roblox", "Nome só com pontos usa o número do jogo.");
+    var desk = Directory.CreateDirectory(Path.Combine(tempBase, "desk")).FullName;
+    var lnkA = await GameShortcut.CreateAsync(freeEnv, new RecentGame { PlaceId = "123", Name = "Jogo" }, Environment.ProcessPath!, desk);
+    Assert(GameShortcut.ReadArguments(lnkA) == "roblox://experiences/start?placeId=123", "O atalho abre o jogo certo.");
+    Assert(await GameShortcut.CreateAsync(freeEnv, new RecentGame { PlaceId = "123", Name = "Jogo" }, Environment.ProcessPath!, desk) == lnkA, "Repetir troca o mesmo atalho.");
+    Assert(Path.GetFileName(await GameShortcut.CreateAsync(freeEnv, new RecentGame { PlaceId = "456", Name = "Jogo" }, Environment.ProcessPath!, desk)) == "Jogo - Roblox (2).lnk", "Outro jogo com o mesmo nome não apaga o primeiro.");
+    var badShortcut = false;
+    try { await GameShortcut.CreateAsync(freeEnv, new RecentGame { PlaceId = "1 --x", Name = "Jogo" }, Environment.ProcessPath!, desk); } catch (InvalidOperationException) { badShortcut = true; }
+    Assert(badShortcut, "PlaceId que não é número não vira atalho.");
+    var ico = GameShortcut.ToIcon(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="));
+    Assert(ico[2] == 1 && BitConverter.ToInt32(ico, 14) == ico.Length - 22 && ico[22] == 0x89 && ico[23] == (byte)'P', "Ícone é um .ico com PNG dentro.");
+
+    // 20d. Registro de erro: guarda os últimos 5 e não leva o nome do usuário
+    Assert(PilotStrap.FreeStyle.ErrorReport.Scrub(@"C:\Users\joaozinho\x joaozinho", @"C:\Users\joaozinho", "joaozinho") == @"%USERPROFILE%\x (usuário)", "Nome do usuário sai do relatório.");
+    for (int i = 0; i < 7; i++)
+    {
+        PilotStrap.FreeStyle.ErrorReport.Write(freeEnv, new InvalidOperationException($"erro-{i}"));
+    }
+
+    var diag = PilotStrap.FreeStyle.ErrorReport.Build(freeEnv, new LauncherConfig(), reshadeOn: false, "Cinema");
+    Assert(diag.Contains("erro-6") && diag.Contains("erro-2") && !diag.Contains("erro-1") && diag.IndexOf("erro-6") < diag.IndexOf("erro-2"), "Só os 5 últimos erros, o mais novo primeiro.");
+    Assert(!diag.Contains(Environment.UserName, StringComparison.OrdinalIgnoreCase), "Diagnóstico sem o nome do usuário.");
+
+    // 20e. Backup: volta tudo igual, preserva o que é do PC e recusa arquivo estranho
+    var backEnv = new IsolatedEnvironment("BackupTest", tempBase);
+    ClientAppSettingsManager.SaveConfig(backEnv, new LauncherConfig { ZeroMsMode = false, InstalledVersionHash = "version-antiga", UserCustomFlags = { ["FFlagDebugSkyGray"] = "True" } });
+    IntegrationStore.Save(backEnv, [new IntegrationApp { Name = "OBS", Path = @"C:\obs\obs64.exe" }]);
+    PilotStrap.FreeStyle.Graphics.FlagProfiles.Save(backEnv, "Meu perfil", new Dictionary<string, string> { ["FFlagDebugSkyGray"] = "True" });
+    var backHistory = new GameHistoryStore(backEnv);
+    backHistory.Upsert(new RecentGame { PlaceId = "9", Name = "Meu jogo", LastJoinedUtc = t0 });
+    backHistory.Save();
+    var zipFull = Path.Combine(tempBase, "full.zip");
+    var zipShare = Path.Combine(tempBase, "share.zip");
+    PilotStrap.FreeStyle.SettingsBackup.Export(backEnv, zipFull, includeHistory: true);
+    PilotStrap.FreeStyle.SettingsBackup.Export(backEnv, zipShare, includeHistory: false);
+    Assert(!PilotStrap.FreeStyle.SettingsBackup.Read(zipShare).ContainsKey("History/recent-games.json"), "Backup para outra pessoa vai sem o histórico.");
+
+    ClientAppSettingsManager.SaveConfig(backEnv, new LauncherConfig { ZeroMsMode = true, InstalledVersionHash = "version-nova" });
+    IntegrationStore.Save(backEnv, []);
+    PilotStrap.FreeStyle.Graphics.FlagProfiles.Delete(backEnv, "Meu perfil");
+    PilotStrap.FreeStyle.Graphics.FlagProfiles.Save(backEnv, "Outro", new Dictionary<string, string>());
+    File.Delete(backHistory.FilePath);
+    var backFiles = PilotStrap.FreeStyle.SettingsBackup.Read(zipFull);
+    Assert(PilotStrap.FreeStyle.SettingsBackup.Programs(backFiles) is [{ Name: "OBS" }], "Programas do backup aparecem para conferir.");
+    var safety = PilotStrap.FreeStyle.SettingsBackup.Restore(backEnv, backFiles, includePrograms: false);
+    var restored = ClientAppSettingsManager.LoadConfig(backEnv);
+    Assert(!restored.ZeroMsMode && restored.UserCustomFlags.ContainsKey("FFlagDebugSkyGray"), "As opções do backup voltam.");
+    Assert(restored.InstalledVersionHash == "version-nova", "A versão instalada do Roblox é a deste PC, não a do backup.");
+    Assert(PilotStrap.FreeStyle.Graphics.FlagProfiles.List(backEnv) is ["Meu perfil"], "Os perfis ficam iguais aos do backup.");
+    Assert(IntegrationStore.Load(backEnv).Count == 0, "Programas recusados não entram.");
+    Assert(new GameHistoryStore(backEnv).Items is [{ PlaceId: "9" }], "O histórico volta.");
+    PilotStrap.FreeStyle.SettingsBackup.Restore(backEnv, PilotStrap.FreeStyle.SettingsBackup.Read(safety), includePrograms: true);
+    Assert(ClientAppSettingsManager.LoadConfig(backEnv).ZeroMsMode, "A cópia de segurança desfaz a restauração.");
+
+    foreach (var (entryName, content) in new[]
+             {
+                 ("../fora.json", "{}"), ("Config/flag-profiles/../../x.json", "{}"), ("Config/flag-profiles/a:b.json", "{}"), ("Versions/x.dll", "MZ"),
+                 ("Config/fps.json", "não é json"), ("Config/integrations.json", "[null]"), ("ReShade/reshade.json", "{\"PresetFileName\":null}"), ("Config/fps.json", new string(' ', 3_000_000) + "{}"),
+                 ("Config/integrations.json", "[{\"Name\":\"a\",\"Path\":\"C:/a.exe\",\"Arguments\":\"\\u0000\"}]"), ("Config/integrations.json", "[{\"Name\":\"a\",\"Path\":\"C:/\\u202Egpj.exe\",\"Arguments\":\"\"}]"),
+                 ("History/recent-games.json", "[{\"PlaceId\":\"1\",\"Name\":\"a\",\"PlaySeconds\":9223372036854775807}]"),
+                 ("History/recent-games.json", "[" + string.Join(",", Enumerable.Range(1, 5).Select(n => $"{{\"PlaceId\":\"{n}\",\"Name\":\"a\",\"PlaySeconds\":3000000000}}")) + "]"),
+                 ("Studio/Config/studio.json", "{\"Flags\":{\"FFlagA\":\"1\",\"fflaga\":\"2\"}}"), ("Config/launcher.json", "{\"RobloxLogRetentionDays\":2147483647}"),
+                 ("Config/launcher.json", "{\"GameFlagProfiles\":[null]}"), ("Config/launcher.json", "{\"GameFlagProfiles\":[{\"PlaceId\":1,\"GameName\":\"a\",\"Profile\":\"../x\"}]}"),
+                 ("History/recent-games.json", "[{\"PlaceId\":\"1\",\"Name\":\"a\",\"DaySeconds\":{\"2026-12-17\":9223372036854775807}}]")
+             })
+    {
+        var badZip = Path.Combine(tempBase, "bad.zip");
+        File.Copy(zipShare, badZip, overwrite: true);
+        using (var z = ZipFile.Open(badZip, ZipArchiveMode.Update))
+        {
+            z.GetEntry(entryName)?.Delete();
+            using var w = new StreamWriter(z.CreateEntry(entryName).Open());
+            w.Write(content);
+        }
+
+        var refused = false;
+        try { PilotStrap.FreeStyle.SettingsBackup.Read(badZip); } catch (InvalidDataException) { refused = true; }
+        Assert(refused, $"Backup com {entryName} estranho deve ser recusado.");
+    }
+
+    Assert(!PilotStrap.FreeStyle.SettingsBackup.TurnsOnCleanup(backFiles, new LauncherConfig()), "Backup sem limpeza não avisa à toa.");
+    ClientAppSettingsManager.SaveConfig(backEnv, new LauncherConfig { RobloxLogRetentionDays = 7 });
+    PilotStrap.FreeStyle.SettingsBackup.Export(backEnv, Path.Combine(tempBase, "clean.zip"), includeHistory: false);
+    Assert(PilotStrap.FreeStyle.SettingsBackup.TurnsOnCleanup(PilotStrap.FreeStyle.SettingsBackup.Read(Path.Combine(tempBase, "clean.zip")), new LauncherConfig()), "Backup que apaga logs avisa antes.");
+
+    // Arquivo bloqueado no meio: volta tudo ao que era; backup que não dá para ler não apaga o anterior
+    var busyBackupPath = IntegrationStore.FilePath(backEnv);
+    IntegrationStore.Save(backEnv, [new IntegrationApp { Name = "Antes", Path = @"C:\antes.exe" }]);
+    ClientAppSettingsManager.SaveConfig(backEnv, new LauncherConfig { ZeroMsMode = true });
+    var beforeText = File.ReadAllText(backEnv.ConfigFilePath);
+    var failed = false;
+    using (new FileStream(busyBackupPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+    {
+        try { PilotStrap.FreeStyle.SettingsBackup.Restore(backEnv, backFiles, includePrograms: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { failed = true; }
+    }
+
+    Assert(failed && File.ReadAllText(backEnv.ConfigFilePath) == beforeText && IntegrationStore.Load(backEnv) is [{ Name: "Antes" }], "Restauração que falha no meio volta ao estado anterior.");
+    Assert(!Directory.EnumerateFiles(backEnv.RootDirectory, "*.part", SearchOption.AllDirectories).Any(), "Sem arquivo temporário esquecido.");
+    var goodZip = File.ReadAllBytes(zipFull);
+    File.WriteAllText(PilotStrap.FreeStyle.Performance.FpsPlanner.SettingsPath(backEnv), "quebrado");
+    var exportRefused = false;
+    try { PilotStrap.FreeStyle.SettingsBackup.Export(backEnv, zipFull, includeHistory: true); } catch (InvalidDataException) { exportRefused = true; }
+    Assert(exportRefused && File.ReadAllBytes(zipFull).SequenceEqual(goodZip), "Exportar com arquivo quebrado não apaga o backup bom.");
+
+    var imgZip = Path.Combine(tempBase, "img.zip");
+    File.Copy(zipShare, imgZip);
+    using (var z = ZipFile.Open(imgZip, ZipArchiveMode.Update))
+    {
+        using var w = new StreamWriter(z.CreateEntry("History/recent-games.json").Open());
+        w.Write("[{\"PlaceId\":\"1\",\"Name\":\"a\",\"IconUrl\":\"https://tr.rbxcdn.com/i.png\",\"ThumbnailUrl\":\"https://espiao.example/t.png\"}]");
+    }
+
+    var imgJson = System.Text.Encoding.UTF8.GetString(PilotStrap.FreeStyle.SettingsBackup.Read(imgZip)["History/recent-games.json"]);
+    Assert(imgJson.Contains("rbxcdn.com") && !imgJson.Contains("espiao"), "Imagem de fora do Roblox sai do backup.");
+
+    backHistory.PauseSaving(true);
+    var pausedText = File.ReadAllText(backHistory.FilePath);
+    backHistory.Upsert(new RecentGame { PlaceId = "77", Name = "Tardio", LastJoinedUtc = t0 });
+    backHistory.Save();
+    Assert(File.ReadAllText(backHistory.FilePath) == pausedText, "Com a gravação pausada, o histórico restaurado não é trocado.");
+    Assert(PilotStrap.FreeStyle.SaveErrors.IsFileProblem(new IOException("x", unchecked((int)0x80070070))), "Disco cheio vira aviso, não fecha o app.");
+
+    File.WriteAllText(Path.Combine(tempBase, "nada.zip"), "x");
+    var notZip = false;
+    try { PilotStrap.FreeStyle.SettingsBackup.Read(Path.Combine(tempBase, "nada.zip")); } catch (InvalidDataException) { notZip = true; }
+    Assert(notZip, "Arquivo que não é zip é recusado.");
+
+    // 20f. Etapas do launch, erros com solução, programas por jogo, flags de outro launcher
+    var steps = new PilotStrap.Core.UI.LaunchSteps();
+    steps.Report("Verificando versão mais recente do Roblox...", TimeSpan.Zero);
+    steps.Report("Baixando 1 de 9 MB", TimeSpan.FromSeconds(1));
+    steps.Report("texto qualquer", TimeSpan.FromSeconds(2));
+    steps.Report("Baixando 2 de 9 MB", TimeSpan.FromSeconds(3));
+    var stepsText = steps.Describe(TimeSpan.FromSeconds(13), failed: true);
+    Assert(stepsText.StartsWith("✓ Versão 1") && stepsText.EndsWith("✗ Download 12 s"), stepsText);
+
+    Assert(PilotStrap.FreeStyle.LaunchErrors.Describe(new InvalidOperationException("x", new HttpRequestException("y"))).StartsWith("Sem conexão"), "Erro de rede embrulhado vira aviso de internet.");
+    Assert(PilotStrap.FreeStyle.LaunchErrors.Describe(new IOException("x", new HttpRequestException("y", null, System.Net.HttpStatusCode.ServiceUnavailable))).Contains("503"), "Servidor fora do ar não culpa o PC.");
+    Assert(PilotStrap.FreeStyle.LaunchErrors.Describe(new System.ComponentModel.Win32Exception(225)).Contains("antivírus"), "Bloqueio do antivírus tem aviso próprio.");
+    Assert(PilotStrap.FreeStyle.LaunchErrors.Describe(new InvalidOperationException("raro")) == "Falha ao iniciar: raro", "Erro desconhecido continua aparecendo.");
+
+    Assert(NearbyServerPicker.AnyPlaceId("roblox://experiences/start?placeId=55&gameInstanceId=abc") == 55 && NearbyServerPicker.AnyPlaceId(null) is null, "Jogo do link, com ou sem servidor escolhido.");
+    Assert(NearbyServerPicker.AnyPlaceId("roblox-player:1+launchmode:play+placelauncherurl:" + Uri.EscapeDataString("https://x/?request=RequestGameJob&placeId=77&gameId=a")) == 77, "Jogo do link do site.");
+    var perGameExe = Environment.ProcessPath!.Replace("PilotStrap.Tests.exe", "outro.exe");
+    File.Copy(Environment.ProcessPath!, perGameExe, overwrite: true);
+    IntegrationApp[] perGame = [new() { Name = "todos", Path = perGameExe }, new() { Name = "um", Path = perGameExe, PlaceId = 55 }];
+    string Plan(long? place) => string.Join(",", IntegrationRunner.PlanStart(perGame, _ => false, place).Select(a => a.Name));
+    Assert(Plan(55) == "todos,um" && Plan(77) == "todos" && Plan(null) == "todos", "Programa de um jogo só abre naquele jogo.");
+    File.Delete(perGameExe);
+
+    var otherApp = Path.Combine(tempBase, "outros");
+    foreach (var (launcherName, flagsJson) in new[] { ("Fishstrap", "{\"FFlagDebugSkyGray\": true}"), ("Bloxstrap", "{}"), ("Estranho", "{\"A\": 1}") })
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(otherApp, launcherName, "Modifications", "ClientSettings")).FullName;
+        File.WriteAllText(Path.Combine(dir, "ClientAppSettings.json"), flagsJson);
+    }
+
+    Assert(PilotStrap.FreeStyle.Graphics.OtherLaunchers.Find(otherApp) is [{ Name: "Fishstrap" }], "Só launchers conhecidos e com flags.");
+
     // 21. Semeadura pelos logs do Roblox (teleports = várias entradas; agrupa por place)
     var fakeLogs = Path.Combine(tempBase, "roblox_logs");
     Directory.CreateDirectory(fakeLogs);
@@ -906,6 +1155,73 @@ try
         Assert(appHits == 2 && fontHits == 2 && skyHits == 2, $"Cada falha é tentada de novo (app {appHits}, fontes {fontHits}, céu {skyHits}).");
         Assert(File.Exists(Path.Combine(dlEnv.GetVersionDirectory(hash), "content", "fonts", "arial.ttf")), "Pacote de fontes extraído na pasta certa.");
         Assert(!Directory.EnumerateFiles(dlEnv.DownloadsDirectory).Any(), "Zips apagados depois da instalação (nada de ~230 MB guardados).");
+
+        // Pré-download: só deixa os pacotes prontos, não mexe na versão instalada, e o launch não baixa de novo
+        {
+            var preEnv = new IsolatedEnvironment("PilotStrapPredownload", tempBase);
+            void FakeInstall(IsolatedEnvironment target)
+            {
+                var dir = target.GetVersionDirectory("version-velha");
+                Directory.CreateDirectory(dir);
+                foreach (var f in new[] { "RobloxPlayerBeta.exe", "AppSettings.xml", RobloxDeploymentClient.CompletionMarkerFileName })
+                {
+                    File.WriteAllText(Path.Combine(dir, f), "x");
+                }
+            }
+
+            FakeInstall(preEnv);
+            File.WriteAllText(Path.Combine(preEnv.DownloadsDirectory, "version-abandonada-RobloxApp.zip"), "x");
+            RobloxDeploymentClient NewClient() => new(fake, new[] { mB }, TimeSpan.FromMilliseconds(5), TimeSpan.FromMilliseconds(300));
+            var preStart = new DateTimeOffset(2026, 12, 17, 12, 0, 0, TimeSpan.Zero);
+            var preConfig = new LauncherConfig { InstalledVersionHash = "version-velha" };
+            var pre = new RobloxPredownloader(preEnv, preConfig, preStart, NewClient, () => true);
+            pre.Tick(robloxRunning: false, launching: false, preStart.AddSeconds(5));
+            Assert(!pre.IsRunning, "Logo ao abrir, espera: o jogador pode estar clicando em Jogar.");
+            pre.Tick(robloxRunning: true, launching: false, preStart.AddMinutes(1));
+            pre.Tick(robloxRunning: false, launching: true, preStart.AddMinutes(1));
+            preConfig.PredownloadRoblox = false;
+            pre.Tick(robloxRunning: false, launching: false, preStart.AddMinutes(1));
+            Assert(!pre.IsRunning && Directory.GetFiles(preEnv.DownloadsDirectory).Length == 1, "Jogo aberto, launch em andamento ou opção desligada: não baixa.");
+            preConfig.PredownloadRoblox = true;
+            pre.Tick(robloxRunning: false, launching: false, preStart.AddMinutes(1));
+            Assert(SpinWait.SpinUntil(() => !pre.IsRunning, 10_000), "O pré-download termina.");
+            Assert(Directory.GetFiles(preEnv.DownloadsDirectory).Select(Path.GetFileName).Order(StringComparer.Ordinal)
+                .SequenceEqual(new[] { $"{hash}-RobloxApp.zip", $"{hash}-content-fonts.zip", $"{hash}-content-sky.zip" }), "Pacotes prontos, sem sobra de versão abandonada.");
+            Assert(RobloxDeploymentClient.IsVersionComplete(preEnv, "version-velha") && !Directory.Exists(preEnv.GetVersionDirectory(hash)), "A versão instalada continua no lugar.");
+
+            var hitsBefore = (appHits, fontHits, skyHits);
+            using var preClient = NewClient();
+            preClient.EnsureVersionInstalledAsync(preEnv, hash).GetAwaiter().GetResult();
+            Assert(hitsBefore == (appHits, fontHits, skyHits) && RobloxDeploymentClient.IsVersionComplete(preEnv, hash), "O launch instala sem baixar de novo.");
+            Assert(Directory.GetFiles(preEnv.DownloadsDirectory).Length == 0, "Depois de instalar, os pacotes somem.");
+
+            // Falha inesperada fica no registro de erros e não chega ao launch
+            var broken = new RobloxPredownloader(InstalledEnv("Broken"), preConfig, preStart, () => throw new System.ComponentModel.Win32Exception(5), () => true);
+            broken.Tick(robloxRunning: false, launching: false, preStart.AddMinutes(1));
+            Assert(broken.StopAsync().Wait(5_000), "Erro no pré-download não derruba a abertura do jogo.");
+            IsolatedEnvironment InstalledEnv(string name)
+            {
+                var created = new IsolatedEnvironment("PilotStrapPredownload" + name, tempBase);
+                FakeInstall(created);
+                return created;
+            }
+
+            // Cancelar no meio de um download parado não deixa arquivo pela metade e não trava o launch
+            var stuckEnv = InstalledEnv("Stuck");
+            var stuckHandler = new FakeHttpHandler(r => r.RequestUri!.ToString() switch
+            {
+                var u when u.Contains("clientsettings") => FakeHttpHandler.Text($"{{\"clientVersionUpload\":\"{hash}\"}}"),
+                var u when u.EndsWith("rbxPkgManifest.txt") => FakeHttpHandler.Text(manifest),
+                var u when u.EndsWith("versionStudio") => FakeHttpHandler.Text("x"),
+                _ => FakeHttpHandler.Stalled()
+            });
+            var stuck = new RobloxPredownloader(stuckEnv, preConfig, preStart, () => new(stuckHandler, new[] { mB }, TimeSpan.FromMilliseconds(5), TimeSpan.FromMinutes(5)), () => true);
+            stuck.Tick(robloxRunning: false, launching: false, preStart.AddMinutes(1));
+            Assert(SpinWait.SpinUntil(() => Directory.GetFiles(stuckEnv.DownloadsDirectory, "*.part").Length == 1, 10_000), "O download começou.");
+            Assert(stuck.StopAsync().Wait(5_000) && !stuck.IsRunning && Directory.GetFiles(stuckEnv.DownloadsDirectory).Length == 0, "Parar é rápido e limpo.");
+            stuck.Tick(robloxRunning: false, launching: false, DateTimeOffset.UtcNow);
+            Assert(!stuck.IsRunning, "Depois de parar para um launch, não recomeça no ciclo seguinte.");
+        }
 
         var deadClient = new RobloxDeploymentClient(new FakeHttpHandler(_ => FakeHttpHandler.Status(503)), new[] { mA }, TimeSpan.FromMilliseconds(1));
         bool failedCleanly = false;
@@ -1325,12 +1641,111 @@ try
                && PilotStrap.FreeStyle.Play.NowPlaying.Clock(TimeSpan.FromSeconds(3723)) == "1:02:03", "Relógio m:ss (e h:mm:ss em faixa longa).");
     }
 
+    // 40. Modo 0ms (FreeStyle): servidor fora do país e programa pesado avisam uma vez; pico curto e servidor perto não
+    {
+        Assert(PilotStrap.FreeStyle.Play.ZeroMsMode.IsFar("Frankfurt am Main, Hesse, DE", "BR"), "Frankfurt é longe do Brasil.");
+        Assert(!PilotStrap.FreeStyle.Play.ZeroMsMode.IsFar("Osasco, São Paulo, BR", "BR"), "Osasco é perto do Brasil.");
+        Assert(!PilotStrap.FreeStyle.Play.ZeroMsMode.IsFar(null, "BR") && !PilotStrap.FreeStyle.Play.ZeroMsMode.IsFar("Frankfurt", "BR"), "Sem país conhecido: não avisa.");
+        Assert(!PilotStrap.FreeStyle.Play.ZeroMsMode.IsFar("Frankfurt am Main, Hesse, DE", "FR"), "País vizinho na Europa não conta como longe.");
+
+        var zmFar = new ServerSessionInfo("606849621", "job-1", "1.2.3.4", "x.log", DateTimeOffset.UtcNow, ServerLocation: "Frankfurt am Main, Hesse, DE");
+        var zmNear = zmFar with { JobId = "job-2", ServerLocation = "Osasco, São Paulo, BR" };
+        var zm = new PilotStrap.FreeStyle.Play.ZeroMsMode("BR", cores: 10);
+        Assert(zm.Check(zmFar with { ServerLocation = null }, [], TimeSpan.Zero).Count == 0, "Cidade ainda não resolvida: espera.");
+        Assert(zm.Check(zmFar, [], TimeSpan.FromSeconds(5)).Single().Text.Contains("Frankfurt"), "Servidor longe avisa com a cidade.");
+        Assert(zm.Check(zmFar, [], TimeSpan.FromSeconds(10)).Count == 0, "O mesmo servidor não avisa duas vezes.");
+        Assert(zm.Check(zmFar with { JobId = "job-3" }, [], TimeSpan.FromSeconds(15)).Count == 1, "Caiu longe de novo em outro servidor: avisa de novo.");
+        Assert(zm.Check(null, [], TimeSpan.FromSeconds(20)).Count == 0 && zm.Check(zmFar with { JobId = "job-3" }, [], TimeSpan.FromSeconds(25)).Count == 1, "Saiu e voltou ao mesmo servidor longe: avisa de novo.");
+
+        // 10 núcleos e leitura a cada 5 s: 50 s de CPU por leitura = 100%.
+        static PilotStrap.FreeStyle.Play.CpuSample[] Cpu(double heavy, double light, string name = "GTA6") =>
+            [new(1, name, TimeSpan.FromSeconds(heavy)), new(2, "Discord", TimeSpan.FromSeconds(light))];
+        zm = new PilotStrap.FreeStyle.Play.ZeroMsMode("BR", cores: 10);
+        Assert(zm.Check(zmNear, Cpu(1000, 10), TimeSpan.FromSeconds(0)).Count == 0, "A primeira leitura não tem com o que comparar.");
+        Assert(zm.Check(zmNear, Cpu(1025, 11), TimeSpan.FromSeconds(5)).Count == 0 && zm.Check(zmNear, Cpu(1050, 12), TimeSpan.FromSeconds(10)).Count == 0, "Pico curto não avisa.");
+        var zmHeavy = zm.Check(zmNear, Cpu(1075, 13), TimeSpan.FromSeconds(15)).Single();
+        Assert(zmHeavy.Text.Contains("GTA6") && zmHeavy.Text.Contains("50"), $"Programa pesado avisa com nome e uso ({zmHeavy.Text}).");
+        Assert(zm.Check(zmNear, Cpu(1100, 14), TimeSpan.FromSeconds(20)).Count == 0, "O mesmo programa não avisa duas vezes na partida.");
+        Assert(zm.Check(null, [], TimeSpan.FromSeconds(25)).Count == 0 && zm.Check(zmNear, Cpu(2000, 15), TimeSpan.FromSeconds(30)).Count == 0, "Fora de partida zera a medição.");
+        Assert(zm.Check(zmNear, Cpu(1, 16, "Outro"), TimeSpan.FromSeconds(35)).Count == 0, "PID reaproveitado por outro programa não conta.");
+        Assert(PilotStrap.FreeStyle.Play.ZeroMsMode.ReadCpu().Count > 0, "Lê a CPU dos programas abertos.");
+        Assert(new LauncherConfig().ZeroMsMode, "Modo 0ms vem ligado.");
+    }
+
+    // 41. Modo 0ms: servidor perto (só troca pedido de servidor público qualquer; sem achado ou com erro, link intacto)
+    {
+        const string deep = "roblox://experiences/start?placeId=606849621";
+        static string Site(string query) => "roblox-player:1+launchmode:play+gameinfo:TICKET+placelauncherurl:"
+            + Uri.EscapeDataString("https://www.roblox.com/Game/PlaceLauncher.ashx?" + query) + "+robloxLocale:pt_br+channel:";
+        var site = Site("request=RequestGame&browserTrackerId=1&placeId=606849621&isPlayTogetherGame=false&joinAttemptOrigin=PlayButton");
+
+        Assert(NearbyServerPicker.PublicPlaceId(deep) == 606849621 && NearbyServerPicker.PublicPlaceId(site) == 606849621, "Pedido comum, por deep link e pelo site.");
+        foreach (var chosen in new[]
+                 {
+                     null, "", "roblox://experiences/start?placeId=abc", deep + "&gameInstanceId=11111111-1111-1111-1111-111111111111", deep + "&linkCode=1", deep + "&isPlayTogetherGame=true", deep + "&joinAttemptOrigin=friendServerListJoin",
+                     Site("request=RequestPrivateGame&placeId=1&accessCode=x"), Site("request=RequestGameJob&placeId=1&gameId=x"), Site("request=RequestFollowUser&userId=1"),
+                     Site("request=RequestGame&placeId=1&isPlayTogetherGame=true"), Site("request=RequestGame&placeId=1&joinAttemptOrigin=friendServerListJoin"),
+                 })
+        {
+            Assert(NearbyServerPicker.PublicPlaceId(chosen) is null, $"Destino já escolhido ou link inválido não muda: {chosen}");
+        }
+
+        static string Id(int n) => $"{n:D8}-0000-0000-0000-000000000000";
+        static string Live(int n, int playing, int ping) => $$"""{"id":"{{Id(n)}}","maxPlayers":10,"playing":{{playing}},"fps":60.0,"ping":{{ping}}}""";
+        static string Where(int n, string country) => $$"""{"server_id":"{{Id(n)}}","country":"{{country}}"}""";
+        var servers = $$"""{"data":[{{Live(1, 5, 5)}},{{Live(2, 5, 30)}},{{Live(3, 5, 20)}},{{Live(4, 9, 8)}},{{Live(5, 1, 9)}},{"id":"a b","maxPlayers":10,"playing":5,"ping":1},{"id":"{{Id(6)}}","maxPlayers":10}]}""";
+        var places = $$"""{"servers":[{{Where(1, "United States")}},{{Where(2, "Brazil")}},{{Where(3, "Brazil")}},{{Where(4, "Brazil")}},{{Where(5, "Brazil")}}]}""";
+        var asked = new List<string>();
+        using var npHttp = new HttpClient(new FakeHttpHandler(r =>
+        {
+            lock (asked) { asked.Add(r.RequestUri!.ToString()); }
+            return FakeHttpHandler.Text(r.RequestUri!.Host == "games.roblox.com" ? servers : places);
+        }));
+        Assert(await NearbyServerPicker.PickAsync(deep, "Brazil", http: npHttp) == $"{deep}&gameInstanceId={Id(3)}", "Menor ping do país; ignora país errado, quase cheio e quase vazio.");
+        Assert(await NearbyServerPicker.PickAsync(deep, "Brazil", Id(3), npHttp) == $"{deep}&gameInstanceId={Id(2)}", "Tentar outro não volta ao mesmo servidor.");
+        Assert(await NearbyServerPicker.PickAsync(site, "Brazil", http: npHttp)
+               == Site($"request=RequestGameJob&browserTrackerId=1&placeId=606849621&isPlayTogetherGame=false&joinAttemptOrigin=PlayButton&gameId={Id(3)}"), "Link do site vira pedido do servidor escolhido.");
+        Assert(await NearbyServerPicker.PickAsync(Site("request=RequestGame&placeId=1&data=xrequest=RequestGame"), "Brazil", http: npHttp)
+               == Site($"request=RequestGameJob&placeId=1&data=xrequest=RequestGame&gameId={Id(3)}"), "Só o parâmetro request muda.");
+        Assert(await NearbyServerPicker.PickAsync(deep, "Chile", http: npHttp) == deep, "Sem servidor no país: link intacto.");
+        Assert(!asked.Any(u => u.Contains("TICKET")), "O ticket de login nunca vai para as consultas.");
+        foreach (var bad in new Func<HttpResponseMessage>[] { () => FakeHttpHandler.Status(429), () => FakeHttpHandler.Text("{}"), () => FakeHttpHandler.Text("<html>"), FakeHttpHandler.Stalled })
+        {
+            using var badHttp = new HttpClient(new FakeHttpHandler(_ => bad()));
+            Assert(await NearbyServerPicker.PickAsync(deep, "Brazil", http: badHttp) == deep, "Falha na consulta não impede de jogar.");
+        }
+
+        // Lista para escolher: todos os servidores, com lugar quando conhecido; sem a RoValra a lista ainda vem
+        var (listed, noNext) = await NearbyServerPicker.ListAsync(606849621, http: npHttp);
+        Assert(listed.Count == 6 && noNext is null && listed[1].Country == "Brazil" && listed[5] is { Ping: null, Place: "Lugar desconhecido" }, "Lista completa, com e sem lugar.");
+        using var noPlaces = new HttpClient(new FakeHttpHandler(r => r.RequestUri!.Host == "games.roblox.com"
+            ? FakeHttpHandler.Text(servers.Replace("{\"data\"", "{\"nextPageCursor\":\"a+b\",\"data\"")) : FakeHttpHandler.Status(500)));
+        var (blind, next) = await NearbyServerPicker.ListAsync(606849621, http: noPlaces);
+        Assert(blind.Count == 6 && next == "a+b" && blind.All(s => s.Country.Length == 0), "Sem a RoValra: servidores sem lugar, com próxima página.");
+        Assert(new GameServer("", 0, 0, null, "Osasco", "Brazil", "BR").Place.StartsWith("Osasco, Bra") && new GameServer("", 0, 0, null, "X", "Brazil", "??").Place == "X, Brazil", "Lugar com país; código inválido usa o nome em inglês.");
+        foreach (var (text, id) in new (string, long?)[]
+                 {
+                     (" 606849621 ", 606849621), ("https://www.roblox.com/games/606849621/Jailbreak", 606849621), ("https://www.roblox.com/pt/games/606849621", 606849621),
+                     (deep, 606849621), ("", null), ("Jailbreak", null), ("0", null), ("99999999999999999999", null),
+                 })
+        {
+            Assert(NearbyServerPicker.PlaceIdFromText(text) == id, $"Número do jogo em '{text}'.");
+        }
+
+        // Aviso no canto: uma vez por servidor e só para quem acabou de entrar
+        var joinAt = DateTimeOffset.UtcNow;
+        var joined = new ServerSessionInfo("606849621", "job-1", "1.2.3.4", "x.log", joinAt);
+        Assert(ServerNotice.IsNewJoin(joined, null, joinAt.AddSeconds(2)) && ServerNotice.IsNewJoin(joined, joined with { JobId = "job-0" }, joinAt.AddSeconds(2))
+               && ServerNotice.IsNewJoin(joined, joined with { DetectedAtUtc = joinAt.AddMinutes(-3) }, joinAt.AddSeconds(2)), "Entrada nova avisa, inclusive em teleporte e ao voltar ao mesmo servidor.");
+        Assert(!ServerNotice.IsNewJoin(joined, joined, joinAt.AddSeconds(3)) && !ServerNotice.IsNewJoin(joined, null, joinAt.AddMinutes(5)) && !ServerNotice.IsNewJoin(null, null, joinAt), "Entrada já avisada, partida antiga ou fora de jogo: não avisa.");
+    }
+
     // 17. Metadados de versão dos executáveis (estúdio dead pilot e versão de cada edição)
     foreach (var (asm, expectedVersion, studio) in new[]
              {
                  (typeof(LeaguesHardcodedPolicy).Assembly, "1.3.1", "dead pilot"),
                  (typeof(SafeZipExtractor).Assembly, "1.3.1", "dead pilot"),
-                 (typeof(FreeStyleEditionPolicy).Assembly, "1.11.0", "dead pilot")
+                 (typeof(FreeStyleEditionPolicy).Assembly, "1.12.0", "dead pilot")
              })
     {
         var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(asm.Location);

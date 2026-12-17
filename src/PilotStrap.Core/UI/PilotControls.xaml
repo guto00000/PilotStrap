@@ -896,6 +896,14 @@
                             <ImageBrush ImageSource="{Binding Thumbnail}" Stretch="UniformToFill" />
                         </Border.Background>
                     </Border>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8">
+                        <Button AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}" ToolTip="Criar atalho na área de trabalho" Command="{Binding ShortcutCommand}" Visibility="{Binding ShortcutVisibility}" Style="{StaticResource PilotSecondaryButtonStyle}" Width="32" Height="32" Padding="0">
+                            <TextBlock Text="&#xE8E5;" FontFamily="{StaticResource PilotIconFont}" FontSize="14" />
+                        </Button>
+                        <Button AutomationProperties.Name="{Binding FavoriteTip}" ToolTip="{Binding FavoriteTip}" Command="{Binding FavoriteCommand}" Visibility="{Binding FavoriteVisibility}" Style="{StaticResource PilotSecondaryButtonStyle}" Width="32" Height="32" Padding="0" Margin="6,0,0,0">
+                            <TextBlock Text="{Binding FavoriteIcon}" FontFamily="{StaticResource PilotIconFont}" FontSize="14" />
+                        </Button>
+                    </StackPanel>
                 </Grid>
                 <StackPanel Margin="14,12,14,14">
                     <TextBlock Text="{Binding Name}" Style="{StaticResource PilotSettingTitleText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
@@ -904,6 +912,7 @@
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
@@ -919,6 +928,10 @@
                         <Button AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}" Grid.Column="2" Command="{Binding RejoinCommand}" Visibility="{Binding RejoinVisibility}" Style="{StaticResource PilotSecondaryButtonStyle}" Height="32" Width="38" Padding="0" Margin="8,0,0,0"
                                 ToolTip="Voltar ao último servidor em que você estava">
                             <TextBlock Text="&#xE72C;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" />
+                        </Button>
+                        <Button AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}" Grid.Column="3" Command="{Binding PickServerCommand}" Visibility="{Binding PickServerVisibility}" Style="{StaticResource PilotSecondaryButtonStyle}" Height="32" Width="38" Padding="0" Margin="8,0,0,0"
+                                ToolTip="Escolher servidor">
+                            <TextBlock Text="&#xE774;" FontFamily="{StaticResource PilotIconFont}" FontSize="13" />
                         </Button>
                     </Grid>
                 </StackPanel>

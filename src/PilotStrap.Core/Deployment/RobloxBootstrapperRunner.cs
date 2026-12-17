@@ -29,8 +29,12 @@ public static class RobloxBootstrapperRunner
             versionHash = config.InstalledVersionHash;
         }
 
-        config.InstalledVersionHash = versionHash;
-        ClientAppSettingsManager.SaveConfig(env, config);
+        if (config.InstalledVersionHash != versionHash || !File.Exists(env.ConfigFilePath))
+        {
+            // Só quando muda: regravar sempre apagaria opções salvas por outra janela do PilotStrap aberta ao mesmo tempo.
+            config.InstalledVersionHash = versionHash;
+            ClientAppSettingsManager.SaveConfig(env, config);
+        }
 
         var exePath = await client.EnsureVersionInstalledAsync(env, versionHash, progress, ct);
 
@@ -73,6 +77,8 @@ public static class RobloxBootstrapperRunner
             throw new InvalidOperationException("A versão do Roblox não está completa; o launch foi bloqueado.");
         }
 
+        progress?.Report(("Preparando as opções...", 1.0));
+
         // Gancho opcional por edição, executado depois do preparo e antes do processo iniciar
         // (ex.: o FreeStyle aplica/remove o ReShade na pasta da versão). A Leagues não usa.
         if (preLaunchHook is not null)
@@ -90,11 +96,22 @@ public static class RobloxBootstrapperRunner
         {
             FileName = exePath,
             WorkingDirectory = Path.GetDirectoryName(exePath) ?? env.RootDirectory,
-            UseShellExecute = false,
-            Arguments = string.IsNullOrWhiteSpace(launchUri) ? "--app" : launchUri
+            UseShellExecute = false
         };
+        // ArgumentList: o link vem de sites; com aspas ou espaços ele não pode virar argumentos extras do Roblox.
+        startInfo.ArgumentList.Add(string.IsNullOrWhiteSpace(launchUri) ? "--app" : launchUri);
 
-        var process = Process.Start(startInfo);
+        progress?.Report(("Abrindo o Roblox...", 1.0));
+        Process? process;
+        try
+        {
+            process = Process.Start(startInfo);
+        }
+        catch
+        {
+            readLockStream?.Dispose(); // não abriu: o arquivo de flags não pode ficar preso
+            throw;
+        }
 
         if (readLockStream is not null)
         {

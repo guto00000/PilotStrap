@@ -21,7 +21,7 @@ Bootstrapper open-source de Roblox em C# (.NET 8 / WPF), projetado com dois exec
 ## Download e verificação
 
 1. Baixe a edição que você quer. São executáveis únicos (`win-x64`, self-contained): não precisam de instalação nem do .NET instalado.
-   - **FreeStyle** (Roblox normal / treino): [última release](https://github.com/guto00000/PilotStrap/releases/latest) → `PilotStrap-FreeStyle.exe` (v1.11.0).
+   - **FreeStyle** (Roblox normal / treino): [última release](https://github.com/guto00000/PilotStrap/releases/latest) → `PilotStrap-FreeStyle.exe` (v1.12.0).
    - **Leagues** (ligas / PC Check): [release v1.3.1](https://github.com/guto00000/PilotStrap/releases/tag/v1.3.1) → `PilotStrap-Leagues.exe`. A Leagues só recebe mudanças de visual e estabilidade; as travas de PC Check (240 FPS etc.) não mudam.
 2. Confira o SHA-256 com o [`SHA256SUMS.txt`](SHA256SUMS.txt) da release:
    ```powershell
@@ -36,6 +36,19 @@ Requisitos: Windows 10/11 x64.
 - **Janela inicial compacta**: *Iniciar o Roblox*, *Configurações*, *Meus jogos* e *GitHub*. Links "Jogar" do site (`roblox-player:`) e deep links `roblox://` abrem nela e iniciam o jogo; ela fecha sozinha quando o Roblox fecha.
 - **Janela de configurações** com menu lateral (Principal / Configuração): presets gráficos, limite de FPS, FastFlags (prévia do JSON), Discord e auditoria.
 - **Continuar jogando**: cards com thumbnail, criador e data de entrada dos últimos jogos, com botão **Jogar**. A lista é montada localmente a partir das partidas e dos logs do próprio Roblox (`%localappdata%\Roblox\logs`).
+- **Modo 0ms** (FreeStyle): ao abrir um jogo, procura um servidor público no seu país e entra nele (servidores vivos pela API do Roblox, país pela RoValra; sem cookie nem conta). Se não achar, o Roblox escolhe. Durante a partida, avisa se você caiu longe, com opção de tentar outro, e se algum programa está pesando na CPU. Não mexe na rede nem fecha programas.
+- **Escolher servidor** (FreeStyle): lista os servidores públicos de um jogo por país, com jogadores e ping médio, e entra no que você clicar.
+- **Mostrar o servidor ao entrar** (FreeStyle): aviso no canto do Roblox com o jogo e a cidade do servidor; some sozinho.
+- **Favoritos e tempo jogado** (FreeStyle): a estrela fixa um jogo no começo da lista, e o tempo de cada jogo continua salvo mesmo quando ele sai dela.
+- **Atalho de jogo** (FreeStyle): botão no card que cria na área de trabalho um atalho que já abre aquele jogo.
+- **Backup e diagnóstico** (FreeStyle): exporta e restaura as configurações num arquivo, e copia um relatório de erro sem o seu nome de usuário. Nada é enviado.
+- **Desfazer por opção** (FreeStyle): uma seta aparece ao lado do que está diferente do padrão e volta só aquela opção.
+- **Programas por jogo** (FreeStyle): cada programa de "Abrir junto" pode abrir só num jogo. Vale ao entrar por card, atalho ou link, não ao trocar de jogo dentro do Roblox.
+- **Etapas da abertura e erros com solução**: a janela mostra cada etapa com o tempo. No FreeStyle, os erros de internet, antivírus e disco dizem o que fazer.
+- **Flags de outro launcher** (FreeStyle): traz as do Bloxstrap, Corestrap, Fishstrap, Froststrap ou Voidstrap. Só entram as que o Roblox aceita.
+- **Roblox novo baixado antes de jogar** (FreeStyle): quando sai versão nova, os pacotes são baixados com o app aberto ou logo depois que o jogo fecha. Para se um jogo abrir, não usa internet limitada e dá para desligar.
+- **Perfil de flags por jogo** (FreeStyle): ao entrar por card, atalho ou link, o jogo escolhido abre com o perfil dele; os outros seguem com as suas flags de sempre.
+- **Tempo jogado na semana** (FreeStyle): total, últimos 7 dias e botão para apagar.
 - **Discord Rich Presence** (app oficial *Pilot strap*): jogo atual, criador e ícone, o strap/edição em uso, cronômetro desde a entrada e botões *Entrar no Servidor* / *Página do Jogo*. Pode ser desligado. Application ID personalizado é opcional.
 - **Download do cliente** direto da CDN oficial do Roblox, com verificação MD5, gravação atômica (`.part`) e extração segura (`SafeZipExtractor`); o launch é recusado se a versão não estiver completa.
 - **ReShade por overlay** (somente FreeStyle, opcional): efeitos do ReShade sobre o Roblox **sem injetar nada no jogo** (ver 3.1).
@@ -157,6 +170,7 @@ O PilotStrap só grava dentro das suas pastas isoladas, com estas exceções:
 | Overlay do ReShade (um segundo processo do FreeStyle, janela por cima do Roblox) | **Só** se você ativar o ReShade (FreeStyle), enquanto o Roblox estiver aberto | Desligar ou *Remover ReShade* na página do ReShade; ele também fecha sozinho com o Roblox |
 | Qualidade gráfica do menu do Roblox (`SavedQualityLevel` / `GraphicsQualityLevel` no `GlobalBasicSettings_13.xml`) | **Só** com os visuais Cinema ou Cinema ++ do FreeStyle, ao iniciar o Roblox (vai para 10) | Mudar a qualidade no menu do Roblox ou escolher Performance/Equilibrado |
 | Resolução do Windows (DLDSR) | **Só** com o Cinema ++ e a opção DLDSR ligada, enquanto o Roblox estiver aberto. A troca não é salva no Windows | Volta sozinha quando o Roblox fecha; se o PilotStrap fechar no meio, volta na próxima abertura (ou reinicie o PC) |
+| Atalho na área de trabalho (`.lnk`) | **Só** ao clicar em *Criar atalho* no card de um jogo (FreeStyle) | Apagar o atalho |
 
 ## 7. Desinstalação
 
@@ -179,12 +193,15 @@ PilotStrap has no telemetry, analytics, ads or accounts, and never reads or send
 | :--- | :--- | :--- |
 | `clientsettings.roblox.com`, `setup.rbxcdn.com` (Roblox) | Find and download the official Roblox client | Standard HTTP requests (no personal data) |
 | `apis.roblox.com`, `games.roblox.com`, `thumbnails.roblox.com` (Roblox) | Name, creator, icon and thumbnail of the game you are playing / recently played | Public place/universe IDs only |
+| `ipinfo.io` | City of the game server, shown in the app and on Discord (FreeStyle can turn it off) | Only the game server's IP, never your account. Like any website, it also sees the IP you connect from |
+| `apis.rovalra.com` (FreeStyle only) | Country of public servers, for *Modo 0ms* and *Escolher servidor* | Public place ID and server IDs. Like any website, it also sees the IP you connect from |
+| `api.github.com` (FreeStyle only) | Check for a new PilotStrap version | Standard HTTP request |
 | Discord desktop app (local IPC pipe) | Rich Presence (can be turned off) | Current game name, icon, edition and join/game-page links are handed to your local Discord app, which publishes them on your Discord profile under Discord's own [privacy policy](https://discord.com/privacy) |
 | `reshade.me`, `github.com` (FreeStyle only) | Download ReShade and its official effect packages (standard, SweetFX, prod80) | Only when you click *Baixar ReShade*; standard HTTP requests |
 
 Your settings, the "continue playing" list and the audit report are stored only on your PC in `%localappdata%\PilotStrapLeagues` / `%localappdata%\PilotStrapFreeStyle`. Roblox itself is subject to the [Roblox privacy policy](https://www.roblox.com/info/privacy).
 
-**Português:** o PilotStrap não tem telemetria, anúncios nem contas e não lê nem envia suas credenciais do Roblox ou do Discord. Ele só acessa os serviços da tabela acima, para baixar o cliente oficial, mostrar os dados públicos do jogo, atualizar o Discord (pode ser desligado) e, no FreeStyle, baixar o ReShade quando você pedir. Tudo o mais fica salvo só no seu PC.
+**Português:** o PilotStrap não tem telemetria, anúncios nem contas e não lê nem envia suas credenciais do Roblox ou do Discord. Ele só acessa os serviços da tabela acima, para baixar o cliente oficial, mostrar os dados públicos do jogo e a cidade do servidor, procurar servidores perto, avisar de versão nova, atualizar o Discord (pode ser desligado) e, no FreeStyle, baixar o ReShade quando você pedir. Tudo o mais fica salvo só no seu PC.
 
 ## Code signing policy
 
